@@ -1,0 +1,14 @@
+spring:
+  application:
+    name: user-service
+  mongodb:
+    uri: mongodb://localhost:27017
+    database: db_user
+server:
+  port: 8081
+eureka:
+  client:
+    serviceUrl:
+      defaultZone: http://localhost:8761/eureka/
+    fetch-registry: true
+    register-with-eureka: true
