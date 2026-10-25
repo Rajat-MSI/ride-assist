@@ -9,6 +9,8 @@
         <option value="$PROJECT_DIR$/common-execption-handler/pom.xml" />
         <option value="$PROJECT_DIR$/serivce-discovery/pom.xml" />
         <option value="$PROJECT_DIR$/service-discovery/pom.xml" />
+        <option value="$PROJECT_DIR$/api-gateway/pom.xml" />
+        <option value="$PROJECT_DIR$/gateway-service/pom.xml" />
       </list>
     </option>
   </component>

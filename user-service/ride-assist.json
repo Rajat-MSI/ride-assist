@@ -1,8 +1,13 @@
 {
   "info": {
     "name": "Ride Assist",
-    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Ride Assist API collection. All requests route through the API Gateway (port 8081) which load-balances to downstream services via Eureka."
   },
+  "variable": [
+    { "key": "gateway_url", "value": "http://localhost:8081", "type": "string" },
+    { "key": "user_service_url", "value": "http://localhost:8082", "type": "string" }
+  ],
   "item": [
     {
       "name": "Users",
@@ -13,21 +18,21 @@
             "method": "POST",
             "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": { "mode": "raw", "raw": "{\n  \"firstname\": \"Rajat\",\n  \"lastname\": \"Sharma\",\n  \"password\": \"Secret@123\",\n  \"phone\": \"9876543210\"\n}" },
-            "url": { "raw": "http://localhost:8081/api/users", "protocol": "http", "host": ["localhost"], "port": "8081", "path": ["api", "users"] }
+            "url": { "raw": "{{gateway_url}}/api/users", "host": ["{{gateway_url}}"], "path": ["api", "users"] }
           }
         },
         {
           "name": "Fetch All Users",
           "request": {
             "method": "GET",
-            "url": { "raw": "http://localhost:8081/api/users", "protocol": "http", "host": ["localhost"], "port": "8081", "path": ["api", "users"] }
+            "url": { "raw": "{{gateway_url}}/api/users", "host": ["{{gateway_url}}"], "path": ["api", "users"] }
           }
         },
         {
           "name": "Get User by Phone",
           "request": {
             "method": "GET",
-            "url": { "raw": "http://localhost:8081/api/users/9876543210", "protocol": "http", "host": ["localhost"], "port": "8081", "path": ["api", "users", "9876543210"] }
+            "url": { "raw": "{{gateway_url}}/api/users/9876543210", "host": ["{{gateway_url}}"], "path": ["api", "users", "9876543210"] }
           }
         },
         {
@@ -36,7 +41,7 @@
             "method": "PUT",
             "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": { "mode": "raw", "raw": "{\n  \"firstname\": \"Rajat\",\n  \"lastname\": \"Verma\",\n  \"phone\": \"9876543210\"\n}" },
-            "url": { "raw": "http://localhost:8081/api/users", "protocol": "http", "host": ["localhost"], "port": "8081", "path": ["api", "users"] }
+            "url": { "raw": "{{gateway_url}}/api/users", "host": ["{{gateway_url}}"], "path": ["api", "users"] }
           }
         }
       ]
@@ -50,14 +55,14 @@
             "method": "POST",
             "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": { "mode": "raw", "raw": "{\n  \"model\": \"Classic350\",\n  \"user\": \"9876543210\"\n}" },
-            "url": { "raw": "http://localhost:8081/api/users/bikes", "protocol": "http", "host": ["localhost"], "port": "8081", "path": ["api", "users", "bikes"] }
+            "url": { "raw": "{{gateway_url}}/api/users/bikes", "host": ["{{gateway_url}}"], "path": ["api", "users", "bikes"] }
           }
         },
         {
           "name": "Fetch Bikes by Phone",
           "request": {
             "method": "GET",
-            "url": { "raw": "http://localhost:8081/api/users/bikes/9876543210", "protocol": "http", "host": ["localhost"], "port": "8081", "path": ["api", "users", "bikes", "9876543210"] }
+            "url": { "raw": "{{gateway_url}}/api/users/bikes/9876543210", "host": ["{{gateway_url}}"], "path": ["api", "users", "bikes", "9876543210"] }
           }
         },
         {
@@ -65,20 +70,12 @@
           "request": {
             "method": "GET",
             "url": {
-              "raw": "http://localhost:8081/api/users/bikes?model=Classic350&phone=9876543210",
-              "protocol": "http",
-              "host": ["localhost"],
-              "port": "8081",
+              "raw": "{{gateway_url}}/api/users/bikes?model=Classic350&phone=9876543210",
+              "host": ["{{gateway_url}}"],
               "path": ["api", "users", "bikes"],
               "query": [
-                {
-                  "key": "model",
-                  "value": "Classic350"
-                },
-                {
-                  "key": "phone",
-                  "value": "9876543210"
-                }
+                { "key": "model", "value": "Classic350" },
+                { "key": "phone", "value": "9876543210" }
               ]
             }
           }
@@ -89,7 +86,7 @@
             "method": "PUT",
             "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": { "mode": "raw", "raw": "{\n  \"model\": \"Classic350\",\n  \"user\": \"9876543210\"\n}" },
-            "url": { "raw": "http://localhost:8081/api/users/bikes", "protocol": "http", "host": ["localhost"], "port": "8081", "path": ["api", "users", "bikes"] }
+            "url": { "raw": "{{gateway_url}}/api/users/bikes", "host": ["{{gateway_url}}"], "path": ["api", "users", "bikes"] }
           }
         },
         {
@@ -98,7 +95,7 @@
             "method": "DELETE",
             "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": { "mode": "raw", "raw": "{\n  \"model\": \"Classic350\",\n  \"user\": \"9876543210\"\n}" },
-            "url": { "raw": "http://localhost:8081/api/users/bikes", "protocol": "http", "host": ["localhost"], "port": "8081", "path": ["api", "users", "bikes"] }
+            "url": { "raw": "{{gateway_url}}/api/users/bikes", "host": ["{{gateway_url}}"], "path": ["api", "users", "bikes"] }
           }
         }
       ]

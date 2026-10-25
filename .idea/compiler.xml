@@ -19,15 +19,19 @@
         <outputRelativeToContentRoot value="true" />
         <module name="common-execption-handler" />
         <module name="service-discovery" />
+        <module name="gateway-service" />
       </profile>
     </annotationProcessing>
     <bytecodeTargetLevel>
+      <module name="api-gateway" target="21" />
       <module name="serivce-discovery" target="21" />
     </bytecodeTargetLevel>
   </component>
   <component name="JavacSettings">
     <option name="ADDITIONAL_OPTIONS_OVERRIDE">
+      <module name="api-gateway" options="-parameters" />
       <module name="common-execption-handler" options="-parameters" />
+      <module name="gateway-service" options="-parameters" />
       <module name="serivce-discovery" options="-parameters" />
       <module name="service-discovery" options="-parameters" />
       <module name="user-service" options="-parameters" />
