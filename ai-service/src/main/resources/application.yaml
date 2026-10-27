@@ -5,11 +5,21 @@ spring:
     google:
       genai:
         api-key: ${api_key}
+    vectorstore:
+      mongodb:
+        collection-name: owner_manual
+        path-name: embedding
+        index-name: vector_index
+        initialize-schema: true
+        metadata-fields-to-filter:
+          - brand
+          - model
   mongodb:
-    uri: mongodb://localhost:27018
+    uri: mongodb://localhost:27018/rider_db
 
 server:
   port: 8083
+
 eureka:
   instance:
     prefer-ip-address: true
@@ -18,6 +28,7 @@ eureka:
       defaultZone: http://localhost:8761/eureka/
     register-with-eureka: true
     fetch-registry: true
+
 logging:
   level:
     org:
