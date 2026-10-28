@@ -91,7 +91,7 @@ public class FileValidatorService
     }
 
 //    move invalid or corrupt file to docs/error
-    public void handleCorruptFiles(Path filePath, Path errorDir, String reason)
+    public void moveToErrorDir(Path filePath, Path errorDir, String reason)
     {
         try
         {
