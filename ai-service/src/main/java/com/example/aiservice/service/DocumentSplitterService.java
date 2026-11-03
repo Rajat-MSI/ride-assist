@@ -20,19 +20,30 @@ public class DocumentSplitterService
     public String extractBikeModel(Path filePath)
     {
         String filename = filePath.getFileName().toString();
-//        remove extension
-        String withoutExtension = filename.replaceFirst("(?i)\\.pdf$", "");
-//        split by delimiter (_,-,space) and take first segment as bikeModel
-        String[] parts = withoutExtension.split("[_\\-\\s]");
-        String bikeModel = parts[0].trim().toLowerCase();
-        log.info("extracted bike model [{}] from file [{}]",bikeModel, filename);
-        return bikeModel;
+        String withoutExtension = filename.replaceFirst("(?i)\\.pdf$", "").trim();
+        String[] words = withoutExtension.split("[-_\\s]+");
+        StringBuilder bikeModel = new StringBuilder();
+        for (String word : words)
+        {
+            if (!word.isEmpty())
+            {
+                if (!bikeModel.isEmpty())
+                {
+                    bikeModel.append(" ");
+                }
+                bikeModel.append(Character.toUpperCase(word.charAt(0)))
+                         .append(word.substring(1).toLowerCase());
+            }
+        }
+        String result = bikeModel.toString();
+        log.info("extracted bike model [{}] from file [{}]", result, filename);
+        return result;
     }
 
 //    extracts pdf page by page into independent document objects
     public List<Document> extractPages(Path filePath, String bikeModel)
     {
-        log.info("reading PDF pages for file: {}",filePath.getFileName());
+        log.info("reading PDF pages for file: {}", filePath.getFileName());
         var resource = new FileSystemResource(filePath.toFile());
 //        configure spring ai page pdf document reader
         PdfDocumentReaderConfig config = PdfDocumentReaderConfig.builder()

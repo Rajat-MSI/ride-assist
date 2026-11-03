@@ -1,13 +1,18 @@
 spring:
   application:
     name: ai-service
+  devtools:
+    restart:
+      enabled: false
   ai:
     google:
       genai:
         api-key: ${api_key}
+        embedding:
+          api-key: ${api_key}
     vectorstore:
       mongodb:
-        collection-name: owner_manual
+        collection-name: manuals_db
         path-name: embedding
         index-name: vector_index
         initialize-schema: true
@@ -37,3 +42,6 @@ logging:
           chat:
             client:
               advisor: DEBUG
+
+app:
+  docs-dir: ${DOCS_DIR:ai-service/src/main/resources/docs}
