@@ -7,10 +7,11 @@
   "variable": [
     { "key": "gateway_url", "value": "http://localhost:8081", "type": "string" },
     { "key": "user_service_url", "value": "http://localhost:8082", "type": "string" },
+    { "key": "ai_service_url", "value": "http://localhost:8083", "type": "string" },
     { "key": "test_phone", "value": "", "type": "string" },
     { "key": "test_firstname", "value": "TestUser", "type": "string" },
     { "key": "test_lastname", "value": "Runner", "type": "string" },
-    { "key": "test_bike_model", "value": "hunter350", "type": "string" }
+    { "key": "test_bike_model", "value": "Hunter 350 Dual Channel", "type": "string" }
   ],
   "item": [
     {
@@ -272,6 +273,79 @@
               "raw": "{\n  \"model\": \"{{test_bike_model}}\",\n  \"user\": \"{{test_phone}}\"\n}"
             },
             "url": { "raw": "{{gateway_url}}/api/users/bikes", "host": ["{{gateway_url}}"], "path": ["api", "users", "bikes"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "AI Assistant (RAG)",
+      "item": [
+        {
+          "name": "9. Stream Chat (Gateway)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test('Response stream is not empty', function () {",
+                  "    pm.expect(pm.response.text()).to.not.be.empty;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "text/event-stream" }
+            ],
+            "url": {
+              "raw": "{{gateway_url}}/api/chat/ai?query=What is the recommended tire pressure for Hunter 350?",
+              "host": ["{{gateway_url}}"],
+              "path": ["api", "chat", "ai"],
+              "query": [
+                { "key": "query", "value": "What is the recommended tire pressure for Hunter 350?" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "10. Stream Chat (Direct AI Service)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test('Response stream is not empty', function () {",
+                  "    pm.expect(pm.response.text()).to.not.be.empty;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "text/event-stream" }
+            ],
+            "url": {
+              "raw": "{{ai_service_url}}/api/chat/ai?query=What is the engine oil capacity for Hunter 350?",
+              "host": ["{{ai_service_url}}"],
+              "path": ["api", "chat", "ai"],
+              "query": [
+                { "key": "query", "value": "What is the engine oil capacity for Hunter 350?" }
+              ]
+            }
           }
         }
       ]

@@ -1,0 +1,5 @@
+# Project root gitignore
+**/src/main/resources/docs/
+**/src/main/resources/docs/**
+**/src/main/resources/docs_staging/
+**/src/main/resources/docs_staging/**

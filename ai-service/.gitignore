@@ -4,6 +4,12 @@ target/
 !**/src/main/**/target/
 !**/src/test/**/target/
 
+### Manuals & Documents ###
+src/main/resources/docs/
+src/main/resources/docs/**
+src/main/resources/docs_staging/
+src/main/resources/docs_staging/**
+
 ### STS ###
 .apt_generated
 .classpath
