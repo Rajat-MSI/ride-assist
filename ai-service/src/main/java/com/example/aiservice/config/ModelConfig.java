@@ -29,10 +29,10 @@ public class ModelConfig
     public TokenTextSplitter tokenTextSplitter()
     {
         return TokenTextSplitter.builder()
-                .withChunkSize(500)
-                .withMinChunkSizeChars(100)
+                .withChunkSize(1000)
+                .withMinChunkSizeChars(200)
                 .withMinChunkLengthToEmbed(5)
-                .withMaxNumChunks(1000)
+                .withMaxNumChunks(10000)
                 .withKeepSeparator(true)
                 .build();
     }

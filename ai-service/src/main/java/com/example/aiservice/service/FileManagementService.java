@@ -19,16 +19,17 @@ import java.util.Arrays;
 @Service
 public class FileManagementService
 {
-    @Value("{app.docs-dir:ai-service/src/main/resource/docs}")
+    @Value("${app.docs-dir:ai-service/src/main/resources/docs}")
     private String configuredPath;
     private Path docsDir;
     private Path processedDir;
+    private Path failedDir;
 
-//    magic bytes for format validation
-    private static final byte[] PDF_MAGIC = new byte[]{0x25,0x50,0x46};
-    private static final byte[] DOCX_MAGIC = new byte[]{0x50,0x48,0x03,0x04};
+    private static final byte[] PDF_MAGIC = new byte[]{0x25, 0x50, 0x44, 0x46};
+    private static final byte[] DOCX_MAGIC = new byte[]{0x50,0x4B,0x03,0x04};
     private static final byte[] DOC_MAGIC = new byte[]{(byte) 0xD0, (byte) 0xCF,0x11, (byte) 0xE0};
-    
+
+//    method for configuring path till ai-service and initializing all the processed and failed directories paths
     @PostConstruct
     public void init()
     {
@@ -47,11 +48,13 @@ public class FileManagementService
         }
         this.docsDir = path.toAbsolutePath().normalize();
         this.processedDir = this.docsDir.resolve("processed");
-        createDir(docsDir,processedDir);
-        log.warn("initialized paths docs path: [{}]\nprocessed docs path: [{}]",docsDir,processedDir);
+        this.failedDir = this.docsDir.resolve("failed");
+        createDir(docsDir, processedDir, failedDir);
+        log.warn("initialized paths docs path: [{}]\nprocessed docs path: [{}]\nfailed docs path: [{}]", docsDir, processedDir, failedDir);
     }
 
-//    file validation method
+
+//    method to validate the attached document for pdf,txt,doc and docx
     public boolean isValidDocument(MultipartFile file)
     {
         if(file == null || file.isEmpty() || file.getOriginalFilename() == null)
@@ -91,8 +94,7 @@ public class FileManagementService
         }
     }
 
-//    folder management (save to docs, move to processed and delete on error)
-//    save incoming files to resource/docs
+    // method to save the document to doc directory for processing
     public Path saveToDocs(MultipartFile file) throws IOException
     {
         String filename = file.getOriginalFilename().toLowerCase();
@@ -102,36 +104,43 @@ public class FileManagementService
         return target;
     }
 
-    public void archiveToProcessed(Path sourcePath)
+    // method to move the processed file to processed directory
+    public Path archiveToProcessed(Path sourcePath)
     {
+        Path targetPath = processedDir.resolve(sourcePath.getFileName());
         try
         {
-            Path targetPath = processedDir.resolve(sourcePath.getFileName());
             Files.move(sourcePath,targetPath,StandardCopyOption.REPLACE_EXISTING);
-            log.warn("file moved to processed directory [{}]",sourcePath.getFileName());
-        }
-        catch (IOException e)
-        {
-            log.error("failed to archive file [{}]: {}", sourcePath.getFileName(), e.getMessage());
-        }
-    }
-
-    public void deleteOnError(Path path)
-    {
-        try
-        {
-            if(path != null && Files.exists(path))
-            {
-                Files.delete(path);
-            }
         }
         catch (Exception e)
         {
-            log.error("failed to delete file [{}]: {}",path.getFileName(),e.getMessage());
+            log.error("failed to archive file [{}]: {}", sourcePath.getFileName(), e.getMessage());
         }
+        log.warn("file moved to processed directory [{}]",sourcePath.getFileName());
+        return targetPath;
     }
 
-//    helper methods
+    // method to move the file to failed directory that got failed during processing
+    public Path moveToFailed(Path sourcePath)
+    {
+        if (sourcePath != null && Files.exists(sourcePath))
+        {
+            Path targetPath = failedDir.resolve(sourcePath.getFileName());
+            try
+            {
+                Files.move(sourcePath, targetPath, StandardCopyOption.REPLACE_EXISTING);
+
+            }
+            catch (IOException e)
+            {
+                log.error("failed to move file [{}] to failed directory: {}", sourcePath.getFileName(), e.getMessage());
+            }
+            log.warn("file moved to failed directory [{}]", sourcePath.getFileName());
+        }
+        return sourcePath;
+    }
+
+    // if directories docs, failed and processed does not exist this method will create during class initialization
     private void createDir(Path... dirs)
     {
         for (Path dir : dirs)
@@ -151,6 +160,7 @@ public class FileManagementService
         }
     }
 
+//    this method compares the extension byte of documents
     private boolean matchesBytes(byte[] target,byte[] expected)
     {
         for(int i=0;i<expected.length;i++)
@@ -163,12 +173,12 @@ public class FileManagementService
         return true;
     }
 
+//    this method validate that document is a text file
     private boolean isTextContent(byte[] header, int bytesRead)
     {
         for(int i=0;i<bytesRead;i++)
         {
             byte b = header[i];
-//            plain text check - printable ASCII, common whitespace or UTF-8
             if(b < 0x09 || (b > 0x0D && b < 0x20 && b != 0x1B))
             {
                 return false;

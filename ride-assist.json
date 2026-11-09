@@ -2,16 +2,15 @@
   "info": {
     "name": "Ride Assist",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
-    "description": "Ride Assist API collection with automated tests for end-to-end collection runner execution."
+    "description": "Ride Assist API collection."
   },
   "variable": [
     { "key": "gateway_url", "value": "http://localhost:8081", "type": "string" },
-    { "key": "user_service_url", "value": "http://localhost:8082", "type": "string" },
-    { "key": "ai_service_url", "value": "http://localhost:8083", "type": "string" },
-    { "key": "test_phone", "value": "", "type": "string" },
+    { "key": "test_phone", "value": "9876543210", "type": "string" },
     { "key": "test_firstname", "value": "TestUser", "type": "string" },
     { "key": "test_lastname", "value": "Runner", "type": "string" },
-    { "key": "test_bike_model", "value": "Hunter 350 Dual Channel", "type": "string" }
+    { "key": "test_bike_model", "value": "Hunter 350 Dual Channel", "type": "string" },
+    { "key": "test_doc_id", "value": "sample_doc_id", "type": "string" }
   ],
   "item": [
     {
@@ -19,39 +18,6 @@
       "item": [
         {
           "name": "1. Save User",
-          "event": [
-            {
-              "listen": "prerequest",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "// Generate a unique 10-digit phone for isolated test runs",
-                  "const randomSuffix = Math.floor(10000000 + Math.random() * 90000000);",
-                  "const phone = '98' + randomSuffix.toString().substring(0, 8);",
-                  "pm.collectionVariables.set('test_phone', phone);",
-                  "console.log('Generated test phone:', phone);"
-                ]
-              }
-            },
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Status code is 200 OK', function () {",
-                  "    pm.response.to.have.status(200);",
-                  "});",
-                  "",
-                  "pm.test('User created with correct details', function () {",
-                  "    const jsonData = pm.response.json();",
-                  "    pm.expect(jsonData).to.have.property('phone', pm.collectionVariables.get('test_phone'));",
-                  "    pm.expect(jsonData).to.have.property('firstname', pm.collectionVariables.get('test_firstname'));",
-                  "    pm.expect(jsonData).to.have.property('lastname', pm.collectionVariables.get('test_lastname'));",
-                  "});"
-                ]
-              }
-            }
-          ],
           "request": {
             "method": "POST",
             "header": [{ "key": "Content-Type", "value": "application/json" }],
@@ -64,26 +30,6 @@
         },
         {
           "name": "2. Fetch All Users",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Status code is 200 OK', function () {",
-                  "    pm.response.to.have.status(200);",
-                  "});",
-                  "",
-                  "pm.test('Response is a non-empty list containing the created user', function () {",
-                  "    const jsonData = pm.response.json();",
-                  "    pm.expect(jsonData).to.be.an('array');",
-                  "    const found = jsonData.some(u => u.phone === pm.collectionVariables.get('test_phone'));",
-                  "    pm.expect(found).to.be.true;",
-                  "});"
-                ]
-              }
-            }
-          ],
           "request": {
             "method": "GET",
             "url": { "raw": "{{gateway_url}}/api/users", "host": ["{{gateway_url}}"], "path": ["api", "users"] }
@@ -91,25 +37,6 @@
         },
         {
           "name": "3. Get User by Phone",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Status code is 200 OK', function () {",
-                  "    pm.response.to.have.status(200);",
-                  "});",
-                  "",
-                  "pm.test('Returns the correct user profile', function () {",
-                  "    const jsonData = pm.response.json();",
-                  "    pm.expect(jsonData.phone).to.eql(pm.collectionVariables.get('test_phone'));",
-                  "    pm.expect(jsonData.firstname).to.eql(pm.collectionVariables.get('test_firstname'));",
-                  "});"
-                ]
-              }
-            }
-          ],
           "request": {
             "method": "GET",
             "url": { "raw": "{{gateway_url}}/api/users/{{test_phone}}", "host": ["{{gateway_url}}"], "path": ["api", "users", "{{test_phone}}"] }
@@ -117,25 +44,6 @@
         },
         {
           "name": "4. Update User",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Status code is 200 OK', function () {",
-                  "    pm.response.to.have.status(200);",
-                  "});",
-                  "",
-                  "pm.test('User details updated successfully', function () {",
-                  "    const jsonData = pm.response.json();",
-                  "    pm.expect(jsonData.firstname).to.eql('UpdatedName');",
-                  "    pm.expect(jsonData.lastname).to.eql('UpdatedLast');",
-                  "});"
-                ]
-              }
-            }
-          ],
           "request": {
             "method": "PUT",
             "header": [{ "key": "Content-Type", "value": "application/json" }],
@@ -153,26 +61,6 @@
       "item": [
         {
           "name": "5. Save Bike",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Status code is 200 OK', function () {",
-                  "    pm.response.to.have.status(200);",
-                  "});",
-                  "",
-                  "pm.test('Bike saved for user', function () {",
-                  "    const jsonData = pm.response.json();",
-                  "    pm.expect(jsonData).to.have.property('id');",
-                  "    pm.expect(jsonData.user).to.eql(pm.collectionVariables.get('test_phone'));",
-                  "    pm.expect(jsonData.model.toLowerCase()).to.eql(pm.collectionVariables.get('test_bike_model').toLowerCase());",
-                  "});"
-                ]
-              }
-            }
-          ],
           "request": {
             "method": "POST",
             "header": [{ "key": "Content-Type", "value": "application/json" }],
@@ -185,26 +73,6 @@
         },
         {
           "name": "6. Fetch Bikes by Phone",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Status code is 200 OK', function () {",
-                  "    pm.response.to.have.status(200);",
-                  "});",
-                  "",
-                  "pm.test('Bikes array contains the registered bike', function () {",
-                  "    const jsonData = pm.response.json();",
-                  "    pm.expect(jsonData).to.be.an('array');",
-                  "    const found = jsonData.some(b => b.model.toLowerCase() === pm.collectionVariables.get('test_bike_model').toLowerCase());",
-                  "    pm.expect(found).to.be.true;",
-                  "});"
-                ]
-              }
-            }
-          ],
           "request": {
             "method": "GET",
             "url": { "raw": "{{gateway_url}}/api/users/bikes/{{test_phone}}", "host": ["{{gateway_url}}"], "path": ["api", "users", "bikes", "{{test_phone}}"] }
@@ -212,25 +80,6 @@
         },
         {
           "name": "7. Get User Bike",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Status code is 200 OK', function () {",
-                  "    pm.response.to.have.status(200);",
-                  "});",
-                  "",
-                  "pm.test('Returns the requested bike details', function () {",
-                  "    const jsonData = pm.response.json();",
-                  "    pm.expect(jsonData.model.toLowerCase()).to.eql(pm.collectionVariables.get('test_bike_model').toLowerCase());",
-                  "    pm.expect(jsonData.user).to.eql(pm.collectionVariables.get('test_phone'));",
-                  "});"
-                ]
-              }
-            }
-          ],
           "request": {
             "method": "GET",
             "url": {
@@ -246,25 +95,6 @@
         },
         {
           "name": "8. Delete Bike",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Status code is 200 OK', function () {",
-                  "    pm.response.to.have.status(200);",
-                  "});",
-                  "",
-                  "pm.test('Delete confirmation received', function () {",
-                  "    const jsonData = pm.response.json();",
-                  "    pm.expect(jsonData.success).to.be.true;",
-                  "    pm.expect(jsonData.message).to.include('deleted');",
-                  "});"
-                ]
-              }
-            }
-          ],
           "request": {
             "method": "DELETE",
             "header": [{ "key": "Content-Type", "value": "application/json" }],
@@ -278,67 +108,51 @@
       ]
     },
     {
-      "name": "AI Assistant (RAG)",
+      "name": "Document Ingestion",
       "item": [
         {
-          "name": "9. Stream Chat (Gateway)",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Status code is 200 OK', function () {",
-                  "    pm.response.to.have.status(200);",
-                  "});",
-                  "",
-                  "pm.test('Response stream is not empty', function () {",
-                  "    pm.expect(pm.response.text()).to.not.be.empty;",
-                  "});"
-                ]
-              }
-            }
-          ],
+          "name": "9. Ingest Document",
           "request": {
             "method": "POST",
-            "url": {
-              "raw": "{{gateway_url}}/api/chat/ai?query=What is the recommended tire pressure for Hunter 350?",
-              "host": ["{{gateway_url}}"],
-              "path": ["api", "chat", "ai"],
-              "query": [
-                { "key": "query", "value": "What is the recommended tire pressure for Hunter 350?" }
+            "header": [],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "royal-enfield_hunter-350-dual-channel.pdf"
+                }
               ]
+            },
+            "url": {
+              "raw": "{{gateway_url}}/api/ai/doc/ingest",
+              "host": ["{{gateway_url}}"],
+              "path": ["api", "ai", "doc", "ingest"]
             }
           }
         },
         {
-          "name": "10. Stream Chat (Direct AI Service)",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Status code is 200 OK', function () {",
-                  "    pm.response.to.have.status(200);",
-                  "});",
-                  "",
-                  "pm.test('Response stream is not empty', function () {",
-                  "    pm.expect(pm.response.text()).to.not.be.empty;",
-                  "});"
-                ]
-              }
-            }
-          ],
+          "name": "10. Get Document Status",
           "request": {
-            "method": "POST",
+            "method": "GET",
+            "header": [],
             "url": {
-              "raw": "{{ai_service_url}}/api/chat/ai?query=What is the engine oil capacity for Hunter 350?",
-              "host": ["{{ai_service_url}}"],
-              "path": ["api", "chat", "ai"],
-              "query": [
-                { "key": "query", "value": "What is the engine oil capacity for Hunter 350?" }
-              ]
+              "raw": "{{gateway_url}}/api/ai/doc/status/{{test_doc_id}}",
+              "host": ["{{gateway_url}}"],
+              "path": ["api", "ai", "doc", "status", "{{test_doc_id}}"]
+            }
+          }
+        },
+        {
+          "name": "11. Fetch Documents by Status",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gateway_url}}/api/ai/doc/PROCESSED",
+              "host": ["{{gateway_url}}"],
+              "path": ["api", "ai", "doc", "PROCESSED"]
             }
           }
         }

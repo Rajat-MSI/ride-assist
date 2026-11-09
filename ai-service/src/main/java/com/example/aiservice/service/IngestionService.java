@@ -1,111 +1,199 @@
 package com.example.aiservice.service;
 
+import com.example.aiservice.config.KafkaTopicConfig;
+import com.example.aiservice.event.DocumentUploadedEvent;
+import com.example.aiservice.entity.Doc;
+import com.example.aiservice.entity.DocStatus;
 import com.example.commonexecptionhandler.exception.BusinessContextException;
 import com.example.commonexecptionhandler.exception.NameParsingException;
 import lombok.extern.slf4j.Slf4j;
-import org.jspecify.annotations.NonNull;
+import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.text.PDFTextStripper;
 import org.springframework.ai.document.Document;
-import org.springframework.ai.reader.pdf.PagePdfDocumentReader;
-import org.springframework.ai.reader.pdf.config.PdfDocumentReaderConfig;
 import org.springframework.ai.reader.tika.TikaDocumentReader;
 import org.springframework.ai.transformer.splitter.TokenTextSplitter;
 import org.springframework.ai.vectorstore.VectorStore;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.FileSystemResource;
+import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
-import java.io.IOException;
+import java.io.File;
 import java.nio.file.Path;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 
 @Slf4j
 @Service
 public class IngestionService
 {
+    private static final int PAGE_BATCH_SIZE = 20;             // 20 pages per extraction batch
+    private static final int EMBEDDING_BATCH_SIZE = 25;        // 25 chunks per vectorStore.add() call (~15k-25k tokens)
+    private static final long BATCH_INTERVAL_MS = 2000L;       // 2-second pacing between embedding batches
+
     @Autowired
     private FileManagementService fmService;
     @Autowired
     private VectorStore vectorStore;
     @Autowired
     private TokenTextSplitter tSplitter;
+    @Autowired
+    private DocService docService;
+    @Autowired
+    private KafkaTemplate<String, Object> kafkaTemplate;
 
-    public void ingestDocument(MultipartFile file)
+    // method for document chunking, splitting the documents into vector tokens and pushing in vector database
+    // Fast non-blocking upload: validates, stages to disk, persists Doc with PENDING, and publishes to Kafka
+    public Doc uploadAndEnqueue(MultipartFile file)
     {
-        Path ingestedFilePath;
         if(!fmService.isValidDocument(file))
         {
-            log.error("invalid or unsupported file format [{}]: ",file.getOriginalFilename());
+            log.error("invalid or unsupported file format [{}]: ", file.getOriginalFilename());
             throw new BusinessContextException("invalid document format");
         }
+
+        String[] parts = getParts(file);
+        String brand = parts[0].replace("-", " ").trim().toLowerCase();
+        String model = parts[1].replace("-", " ").trim().toLowerCase();
+
+        Path savePath;
         try
         {
-            String[] parts = getParts(file);
-
-            String brand = parts[0].replace("-"," ").trim().toLowerCase();
-            String model = parts[1].replace("-"," ").trim().toLowerCase();
-
-            Path savePath = fmService.saveToDocs(file);
-            List<Document> documentList = loadDocuments(savePath);
-            List<Document> chunks = tSplitter.apply(documentList);
-            if(chunks.isEmpty())
-            {
-                throw new BusinessContextException("no extractable text content");
-            }
-
-            int pageNumber = 0;
-            for(Document chunk : chunks)
-            {
-                chunk.getMetadata().put("brand",brand);
-                chunk.getMetadata().put("model",model);
-                chunk.getMetadata().put("source",savePath.getFileName().toString());
-                chunk.getMetadata().put("page-number",pageNumber + 1);
-            }
-            vectorStore.add(chunks);
-
-            fmService.archiveToProcessed(savePath);
-            ingestedFilePath = savePath;
-
+            savePath = fmService.saveToDocs(file);
         }
-        catch (IOException e)
+        catch (Exception e)
         {
-            log.error("error occurred while [{}] ingestion: {}",file.getOriginalFilename(),e.getMessage());
-            if(ingestedFilePath != null)
+            log.error("Failed to save uploaded file [{}] to disk: {}", file.getOriginalFilename(), e.getMessage());
+            throw new BusinessContextException("failed to save document to disk: " + e.getMessage());
+        }
+
+        var doc = Doc.builder()
+                .originalName(file.getOriginalFilename())
+                .size(file.getSize())
+                .contentType(file.getContentType())
+                .filePath(savePath.toString())
+                .docStatus(DocStatus.PENDING)
+                .build();
+
+        Doc savedDoc = docService.save(doc);
+
+        var event = new DocumentUploadedEvent(
+                savedDoc.getId(),
+                savedDoc.getOriginalName(),
+                savedDoc.getFilePath(),
+                brand,
+                model,
+                savedDoc.getSize(),
+                savedDoc.getContentType()
+        );
+
+        kafkaTemplate.send(KafkaTopicConfig.DOCUMENT_UPLOADED_TOPIC, savedDoc.getId(), event);
+        log.info("Document [{}] uploaded and enqueued with id [{}] (Status: PENDING)",
+                savedDoc.getOriginalName(), savedDoc.getId());
+
+        return savedDoc;
+    }
+
+    public void ingestEmbeddingsInBatches(List<Document> chunks)
+    {
+        int totalChunks = chunks.size();
+        int totalBatches = (int) Math.ceil((double) totalChunks / EMBEDDING_BATCH_SIZE);
+
+        for (int i = 0; i < totalChunks; i += EMBEDDING_BATCH_SIZE)
+        {
+            int end = Math.min(i + EMBEDDING_BATCH_SIZE, totalChunks);
+            List<Document> batch = chunks.subList(i, end);
+            int currentBatchIndex = (i / EMBEDDING_BATCH_SIZE) + 1;
+
+            log.info("Ingesting embedding batch [{}/{}] (chunks {} to {} of {})...",
+                    currentBatchIndex, totalBatches, i + 1, end, totalChunks);
+
+            vectorStore.add(batch);
+
+            if (end < totalChunks && BATCH_INTERVAL_MS > 0)
             {
-                fmService.deleteOnError(ingestedFilePath);
+                try
+                {
+                    Thread.sleep(BATCH_INTERVAL_MS);
+                }
+                catch (InterruptedException ie)
+                {
+                    Thread.currentThread().interrupt();
+                    throw new BusinessContextException("Embedding batch processing interrupted");
+                }
             }
         }
     }
 
-    private static String @NonNull [] getParts(MultipartFile file)
+    // this method fetches the file name parts in to brand and model name
+    private static String[] getParts(MultipartFile file)
     {
-        String basename = file.getOriginalFilename()
-                .substring(0, file.getOriginalFilename().lastIndexOf("."));
-        String[] parts = basename.split("_",2);
+        String originalFilename = file.getOriginalFilename();
+        if(originalFilename == null || !originalFilename.contains("."))
+        {
+            throw new NameParsingException("invalid file name", List.of(
+                    "filename cannot be null or empty",
+                    "filename must have a valid extension"
+            ));
+        }
+
+        String basename = originalFilename.substring(0, originalFilename.lastIndexOf("."));
+        String[] parts = basename.split("_", 2);
+
         if(parts.length < 2 || parts[0].isBlank() || parts[1].isBlank())
         {
-
-            throw new NameParsingException("invalid file name",List.of("provide correct naming convention",
+            throw new NameParsingException("invalid file name", List.of(
+                    "provide correct naming convention",
                     "filename must follow 'brand_model.ext' convention",
-                    "e.g: royal-enfield_hunter-350-dual-channel.pdf"));
+                    "e.g: royal-enfield_hunter-350-dual-channel.pdf"
+            ));
         }
         return parts;
     }
 
-    private List<Document> loadDocuments(Path path)
+//    this method load documents from file system to server for processing
+    public List<Document> loadDocuments(Path path)
     {
-        String filename = path.getFileName().toString().toLowerCase();
-        var resource = new FileSystemResource(path.toFile());
-        if(filename.endsWith(".pdf"))
+        File file = path.toFile();
+        if (file.getName().toLowerCase().endsWith(".pdf"))
         {
-            var config = PdfDocumentReaderConfig.builder()
-                    .withPageTopMargin(0)
-                    .withPageBottomMargin(0)
-                    .build();
-            return new PagePdfDocumentReader(resource,config).get();
+            try (PDDocument pdDoc = Loader.loadPDF(file))
+            {
+                PDFTextStripper stripper = new PDFTextStripper();
+                stripper.setSortByPosition(false);
+                int totalPages = pdDoc.getNumberOfPages();
+                List<Document> documents = new ArrayList<>(totalPages);
+
+                for (int startPage = 1; startPage <= totalPages; startPage += PAGE_BATCH_SIZE)
+                {
+                    int endPage = Math.min(startPage + PAGE_BATCH_SIZE - 1, totalPages);
+                    for (int page = startPage; page <= endPage; page++)
+                    {
+                        stripper.setStartPage(page);
+                        stripper.setEndPage(page);
+                        String pageText = stripper.getText(pdDoc);
+                        if (pageText != null && !pageText.isBlank())
+                        {
+                            var metadata = new HashMap<String, Object>();
+                            metadata.put("page-number", page);
+                            metadata.put("source", file.getName());
+                            documents.add(new Document(pageText, metadata));
+                        }
+                    }
+                }
+                return documents;
+            }
+            catch (Exception e)
+            {
+                log.warn("Direct PDFBox batch extraction failed, falling back to Tika: {}", e.getMessage());
+            }
         }
+
+        var resource = new FileSystemResource(file);
         return new TikaDocumentReader(resource).get();
     }
-
-
 }

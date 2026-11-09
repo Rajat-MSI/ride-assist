@@ -13,7 +13,9 @@ public class GatewayConfig
     {
         return builder.routes()
                 .route("user-service", r -> r.path("/api/users/**")
-                        .uri("lb://USER-SERVICE")
-                ).build();
+                        .uri("lb://USER-SERVICE"))
+                .route("ai-service", r -> r.path("/api/ai/**", "/api/chat/**")
+                        .uri("lb://AI-SERVICE"))
+                .build();
     }
 }
