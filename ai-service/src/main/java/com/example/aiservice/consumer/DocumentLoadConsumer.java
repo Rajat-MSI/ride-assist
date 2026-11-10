@@ -60,6 +60,7 @@ public class DocumentLoadConsumer
             docService.save(doc);
 
             // Execute seekable page-batched text extraction
+            log.info("Starting text extraction for docId [{}], source path [{}]", event.docId(), sourcePath);
             List<Document> documents = ingestionService.loadDocuments(sourcePath);
             if (documents.isEmpty())
             {
@@ -71,8 +72,8 @@ public class DocumentLoadConsumer
             File payloadFile = sourcePath.getParent().resolve(payloadFileName).toFile();
             objectMapper.writeValue(payloadFile, documents);
 
-            log.info("Successfully extracted [{}] pages/sections for docId [{}], saved payload to [{}]",
-                    documents.size(), event.docId(), payloadFile.getAbsolutePath());
+            log.info("Successfully extracted [{}] pages/sections for document [{}] (docId: [{}]), saved payload to [{}]",
+                    documents.size(), event.originalName(), event.docId(), payloadFile.getAbsolutePath());
 
             // Emit DocumentExtractedEvent to document-extracted-topic
             var extractedEvent = new DocumentExtractedEvent(
@@ -86,11 +87,12 @@ public class DocumentLoadConsumer
             );
 
             kafkaTemplate.send(KafkaTopicConfig.DOCUMENT_EXTRACTED_TOPIC, event.docId(), extractedEvent);
-            log.info("Published DocumentExtractedEvent for docId [{}]", event.docId());
+            log.info("Published DocumentExtractedEvent for document [{}] (docId: [{}])", event.originalName(), event.docId());
         }
         catch (Exception e)
         {
-            log.error("Error occurred while loading/extracting document [{}]: {}", event.originalName(), e.getMessage());
+            log.error("Error occurred while loading/extracting document [{}] (docId: [{}]): {}",
+                    event.originalName(), event.docId(), e.getMessage());
             fmService.moveToFailed(sourcePath);
             doc.setDocStatus(DocStatus.FAILED);
             docService.save(doc);

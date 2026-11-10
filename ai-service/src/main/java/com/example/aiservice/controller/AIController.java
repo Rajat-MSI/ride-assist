@@ -35,6 +35,21 @@ public class AIController
         return new ResponseEntity<>(doc, HttpStatus.ACCEPTED);
     }
 
+    // Fast non-blocking batch upload: saves multiple files to disk, queues each in Kafka, returns 202 Accepted
+    @PostMapping("/doc/ingest/batch")
+    public ResponseEntity<List<Doc>> ingestMultipleDocuments(@RequestParam("files") List<MultipartFile> files)
+    {
+        List<Doc> docs = ingestionService.uploadAndEnqueueBatch(files);
+        return new ResponseEntity<>(docs, HttpStatus.ACCEPTED);
+    }
+
+    // Fetch all documents from MongoDB
+    @GetMapping("/doc")
+    public ResponseEntity<List<Doc>> fetchDocument()
+    {
+        return new ResponseEntity<>(docService.fetchDocument(), HttpStatus.OK);
+    }
+
     // Polling endpoint to check live document ingestion status
     @GetMapping("/doc/status/{docId}")
     public ResponseEntity<Doc> getDocumentById(@PathVariable String docId)
@@ -43,11 +58,10 @@ public class AIController
         return new ResponseEntity<>(doc, HttpStatus.OK);
     }
 
-//    fetching all documents by query parameter status
+    // Fetching all documents by query parameter status
     @GetMapping("/doc/{status}")
     public ResponseEntity<List<Doc>> fetchDocumentByStatus(@PathVariable String status)
     {
-        return new ResponseEntity<>(docService.fetchDocumentByStatus(status),HttpStatus.OK);
+        return new ResponseEntity<>(docService.fetchDocumentByStatus(status), HttpStatus.OK);
     }
 }
-

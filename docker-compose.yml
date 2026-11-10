@@ -1,4 +1,14 @@
 services:
+  mongodb-atlas:
+    image: mongodb/mongodb-atlas-local:latest
+    container_name: mongodb-atlas-local
+    ports:
+      - "27018:27017"
+    volumes:
+      - mongodb-data:/data/db
+      - mongodb-config:/data/configdb
+    restart: unless-stopped
+
   kafka:
     image: apache/kafka:latest
     container_name: rideassist-kafka
@@ -29,3 +39,7 @@ services:
       KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:29092
     depends_on:
       - kafka
+
+volumes:
+  mongodb-data:
+  mongodb-config:

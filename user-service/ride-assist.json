@@ -133,7 +133,46 @@
           }
         },
         {
-          "name": "10. Get Document Status",
+          "name": "10. Ingest Multiple Documents (Batch)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "files",
+                  "type": "file",
+                  "src": "royal-enfield_hunter-350-dual-channel.pdf"
+                },
+                {
+                  "key": "files",
+                  "type": "file",
+                  "src": "royal-enfield_classic-350-dual-channel.pdf"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{gateway_url}}/api/ai/doc/ingest/batch",
+              "host": ["{{gateway_url}}"],
+              "path": ["api", "ai", "doc", "ingest", "batch"]
+            }
+          }
+        },
+        {
+          "name": "11. Fetch All Documents",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gateway_url}}/api/ai/doc",
+              "host": ["{{gateway_url}}"],
+              "path": ["api", "ai", "doc"]
+            }
+          }
+        },
+        {
+          "name": "12. Get Document Status",
           "request": {
             "method": "GET",
             "header": [],
@@ -145,7 +184,7 @@
           }
         },
         {
-          "name": "11. Fetch Documents by Status",
+          "name": "13. Fetch Documents by Status",
           "request": {
             "method": "GET",
             "header": [],

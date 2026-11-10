@@ -32,8 +32,8 @@ import java.util.List;
 public class IngestionService
 {
     private static final int PAGE_BATCH_SIZE = 20;             // 20 pages per extraction batch
-    private static final int EMBEDDING_BATCH_SIZE = 25;        // 25 chunks per vectorStore.add() call (~15k-25k tokens)
-    private static final long BATCH_INTERVAL_MS = 2000L;       // 2-second pacing between embedding batches
+    private static final int EMBEDDING_BATCH_SIZE = 50;        // 50 chunks per vectorStore.add() call (Ollama runs locally)
+    private static final long BATCH_INTERVAL_MS = 0L;          // No delay needed for local Ollama on GPU
 
     @Autowired
     private FileManagementService fmService;
@@ -98,6 +98,37 @@ public class IngestionService
         return savedDoc;
     }
 
+    // Fast non-blocking batch upload: validates, stages to disk, and publishes multiple documents to Kafka
+    public List<Doc> uploadAndEnqueueBatch(List<MultipartFile> files)
+    {
+        if (files == null || files.isEmpty())
+        {
+            throw new BusinessContextException("no files provided for batch ingestion");
+        }
+
+        List<Doc> queuedDocs = new ArrayList<>();
+        for (MultipartFile file : files)
+        {
+            try
+            {
+                Doc doc = uploadAndEnqueue(file);
+                queuedDocs.add(doc);
+            }
+            catch (Exception e)
+            {
+                log.error("Failed to enqueue file [{}] in batch: {}", file.getOriginalFilename(), e.getMessage());
+                var failedDoc = Doc.builder()
+                        .originalName(file.getOriginalFilename())
+                        .size(file.getSize())
+                        .contentType(file.getContentType())
+                        .docStatus(DocStatus.FAILED)
+                        .build();
+                queuedDocs.add(docService.save(failedDoc));
+            }
+        }
+        return queuedDocs;
+    }
+
     public void ingestEmbeddingsInBatches(List<Document> chunks)
     {
         int totalChunks = chunks.size();
@@ -159,6 +190,7 @@ public class IngestionService
     public List<Document> loadDocuments(Path path)
     {
         File file = path.toFile();
+        log.info("Starting document loading from path [{}]", path);
         if (file.getName().toLowerCase().endsWith(".pdf"))
         {
             try (PDDocument pdDoc = Loader.loadPDF(file))
@@ -166,11 +198,13 @@ public class IngestionService
                 PDFTextStripper stripper = new PDFTextStripper();
                 stripper.setSortByPosition(false);
                 int totalPages = pdDoc.getNumberOfPages();
+                log.info("Loading PDF document [{}], total pages: [{}]", file.getName(), totalPages);
                 List<Document> documents = new ArrayList<>(totalPages);
 
                 for (int startPage = 1; startPage <= totalPages; startPage += PAGE_BATCH_SIZE)
                 {
                     int endPage = Math.min(startPage + PAGE_BATCH_SIZE - 1, totalPages);
+                    log.info("Extracting text from pages [{} to {}] of [{}] in [{}]", startPage, endPage, totalPages, file.getName());
                     for (int page = startPage; page <= endPage; page++)
                     {
                         stripper.setStartPage(page);
@@ -185,6 +219,7 @@ public class IngestionService
                         }
                     }
                 }
+                log.info("Completed PDF extraction for [{}]: [{}] non-empty document pages extracted", file.getName(), documents.size());
                 return documents;
             }
             catch (Exception e)
@@ -193,7 +228,10 @@ public class IngestionService
             }
         }
 
+        log.info("Reading document [{}] with TikaDocumentReader fallback", file.getName());
         var resource = new FileSystemResource(file);
-        return new TikaDocumentReader(resource).get();
+        List<Document> documents = new TikaDocumentReader(resource).get();
+        log.info("Completed Tika extraction for [{}]: [{}] document sections extracted", file.getName(), documents.size());
+        return documents;
     }
 }

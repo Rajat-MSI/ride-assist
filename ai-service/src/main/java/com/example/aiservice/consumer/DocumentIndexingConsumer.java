@@ -102,11 +102,13 @@ public class DocumentIndexingConsumer
             doc.setDocStatus(DocStatus.PROCESSED);
             docService.save(doc);
 
-            log.info("Successfully indexed [{}] chunks and marked docId [{}] as PROCESSED", chunks.size(), event.docId());
+            log.info("Successfully ingested [{}] chunks for document [{}] (docId: [{}]) and marked as PROCESSED",
+                    chunks.size(), event.originalName(), event.docId());
         }
         catch (Exception e)
         {
-            log.error("Error occurred while indexing document [{}]: {}", event.originalName(), e.getMessage());
+            log.error("Error occurred while indexing document [{}] (docId: [{}]): {}",
+                    event.originalName(), event.docId(), e.getMessage());
             Path failedPath = fmService.moveToFailed(sourcePath);
             doc.setFilePath(failedPath.toString());
             doc.setDocStatus(DocStatus.FAILED);
