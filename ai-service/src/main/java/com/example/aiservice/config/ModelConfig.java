@@ -20,7 +20,7 @@ public class ModelConfig
                 .defaultOptions(OllamaChatOptions.builder()
                         .model("llama3.2:3b")
                         .numGPU(99)
-                        .mainGPU(0)
+                        .mainGPU(1)
                         .temperature(0.3)
                         .maxTokens(300)
                         .thinkLow()

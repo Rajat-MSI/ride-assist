@@ -14,3 +14,9 @@ eureka:
       defaultZone: http://localhost:8761/eureka/
     register-with-eureka: true
     fetch-registry: true
+app:
+  keycloak:
+    base-url: ${KEYCLOAK_URL:http://localhost:7080}
+    realm: rideassist-realm
+    client-id: rideassist-client
+    client-secret: ${KEYCLOAK_CLIENT_SECRET}

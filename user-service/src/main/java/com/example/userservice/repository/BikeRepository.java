@@ -12,5 +12,7 @@ public interface BikeRepository extends MongoRepository<Bike, String>
     Bike findByModelAndUser(String model, String user);
     Long countBikesByUser(String phone);
     List<Bike> findByUser(String phone);
-    boolean existsByModelIgnoreCaseAndUser(String model, String user);
+    boolean existsByBrandAndModelIgnoreCaseAndUser(String brand, String model, String user);
+
+    Bike findByBrandAndModelAndUser(String brand, String model, String user);
 }

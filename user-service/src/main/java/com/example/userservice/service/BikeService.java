@@ -34,15 +34,17 @@ public class BikeService
     public Bike saveBike(BikeRequest bikeRequest)
     {
         bikeRequest.setModel(bikeRequest.getModel().toLowerCase());
+        bikeRequest.setBrand(bikeRequest.getBrand().toLowerCase());
         if(!userRepository.existsByPhone(bikeRequest.getUser()))
         {
             throw new BusinessContextException("user does not exists");
         }
-        if(bikeRepository.existsByModelIgnoreCaseAndUser(bikeRequest.getModel(), bikeRequest.getUser()))
+        if(bikeRepository.existsByBrandAndModelIgnoreCaseAndUser(bikeRequest.getBrand(),bikeRequest.getModel(),
+                bikeRequest.getUser()))
         {
             throw new ResourceAlreadyExistsException("bike already registered for this user");
         }
-        if(bikeRepository.countBikesByUser(bikeRequest.getUser()) > 5)
+        if(bikeRepository.countBikesByUser(bikeRequest.getUser()) > 3)
         {
             throw new BusinessContextException("You cannot have more models added than specified limit ");
         }
@@ -50,9 +52,9 @@ public class BikeService
         return bikeRepository.save(bike);
     }
 
-    public Bike getUserBike(String model, String phone)
+    public Bike getUserBike(String brand, String model, String phone)
     {
-        if (!bikeRepository.existsByModelIgnoreCaseAndUser(model, phone))
+        if (!bikeRepository.existsByBrandAndModelIgnoreCaseAndUser(brand,model, phone))
         {
             throw new ResourceNotFoundException(
                     "bike", "model", model);
@@ -67,12 +69,13 @@ public class BikeService
         {
             throw new BusinessContextException("user does not exists");
         }
-        if(!bikeRepository.existsByModelIgnoreCaseAndUser(bikeRequest.getModel(), bikeRequest.getUser()))
+        if(!bikeRepository.existsByBrandAndModelIgnoreCaseAndUser(bikeRequest.getBrand(),
+                bikeRequest.getModel(), bikeRequest.getUser()))
         {
             throw new ResourceNotFoundException(
                     "bike", "model", bikeRequest.getModel());
         }
-        Bike bike = bikeRepository.findByModelAndUser(bikeRequest.getModel(), bikeRequest.getUser());
+        Bike bike = bikeRepository.findByBrandAndModelAndUser(bikeRequest.getBrand(), bikeRequest.getModel(), bikeRequest.getUser());
         bikeRepository.delete(bike);
     }
 }

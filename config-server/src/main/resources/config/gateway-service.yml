@@ -3,11 +3,11 @@ spring:
     name: gateway-service
   codec:
     max-in-memory-size: 100MB
-#  security:
-#    oauth2:
-#      resourceserver:
-#        jwt:
-#          issuer-uri: http://localhost:8080/realms/rideassist-realm
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: http://localhost:7080/realms/rideassist-realm
 server:
   port: 8081
 eureka:

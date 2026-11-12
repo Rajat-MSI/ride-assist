@@ -40,7 +40,7 @@ public class UserService
                 .firstname(userRequest.getFirstname())
                 .lastname(userRequest.getLastname())
                 .phone(userRequest.getPhone())
-                .password(userRequest.getPassword())
+                .email(userRequest.getEmail())
                 .role(UserRole.USER)
                 .build();
 

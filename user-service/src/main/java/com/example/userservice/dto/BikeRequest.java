@@ -11,6 +11,7 @@ import lombok.NoArgsConstructor;
 @Builder
 public class BikeRequest
 {
+    private String brand;
     private String model;
     private String user;
 }

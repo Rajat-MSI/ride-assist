@@ -7,51 +7,82 @@
   "variable": [
     { "key": "gateway_url", "value": "http://localhost:8081", "type": "string" },
     { "key": "test_phone", "value": "9876543210", "type": "string" },
-    { "key": "test_firstname", "value": "TestUser", "type": "string" },
-    { "key": "test_lastname", "value": "Runner", "type": "string" },
+    { "key": "test_email", "value": "rajat@example.com", "type": "string" },
+    { "key": "test_otp", "value": "123456", "type": "string" },
+    { "key": "test_new_phone", "value": "9123456789", "type": "string" },
+    { "key": "test_bike_brand", "value": "Royal Enfield", "type": "string" },
     { "key": "test_bike_model", "value": "Hunter 350 Dual Channel", "type": "string" },
     { "key": "test_doc_id", "value": "sample_doc_id", "type": "string" }
   ],
   "item": [
     {
-      "name": "Users",
+      "name": "Authentication",
       "item": [
         {
-          "name": "1. Save User",
+          "name": "1. Auth - Send Phone OTP",
           "request": {
             "method": "POST",
             "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"firstname\": \"{{test_firstname}}\",\n  \"lastname\": \"{{test_lastname}}\",\n  \"password\": \"Secret@123\",\n  \"phone\": \"{{test_phone}}\"\n}"
+              "raw": "{\n  \"phone\": \"{{test_phone}}\"\n}"
             },
-            "url": { "raw": "{{gateway_url}}/api/users", "host": ["{{gateway_url}}"], "path": ["api", "users"] }
+            "url": { "raw": "{{gateway_url}}/api/users/auth/send-otp", "host": ["{{gateway_url}}"], "path": ["api", "users", "auth", "send-otp"] }
           }
         },
         {
-          "name": "2. Fetch All Users",
+          "name": "2. Auth - Verify OTP (Login or Auto-Register)",
           "request": {
-            "method": "GET",
-            "url": { "raw": "{{gateway_url}}/api/users", "host": ["{{gateway_url}}"], "path": ["api", "users"] }
-          }
-        },
-        {
-          "name": "3. Get User by Phone",
-          "request": {
-            "method": "GET",
-            "url": { "raw": "{{gateway_url}}/api/users/{{test_phone}}", "host": ["{{gateway_url}}"], "path": ["api", "users", "{{test_phone}}"] }
-          }
-        },
-        {
-          "name": "4. Update User",
-          "request": {
-            "method": "PUT",
+            "method": "POST",
             "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"firstname\": \"UpdatedName\",\n  \"lastname\": \"UpdatedLast\",\n  \"phone\": \"{{test_phone}}\"\n}"
+              "raw": "{\n  \"phone\": \"{{test_phone}}\",\n  \"otp\": \"{{test_otp}}\"\n}"
             },
+            "url": { "raw": "{{gateway_url}}/api/users/auth/verify-otp", "host": ["{{gateway_url}}"], "path": ["api", "users", "auth", "verify-otp"] }
+          }
+        },
+        {
+          "name": "3. Auth - Send Recovery OTP (Email)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{test_email}}\"\n}"
+            },
+            "url": { "raw": "{{gateway_url}}/api/users/auth/recover/send-otp", "host": ["{{gateway_url}}"], "path": ["api", "users", "auth", "recover", "send-otp"] }
+          }
+        },
+        {
+          "name": "4. Auth - Recover Account (Update Phone)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{test_email}}\",\n  \"otp\": \"{{test_otp}}\",\n  \"newPhone\": \"{{test_new_phone}}\"\n}"
+            },
+            "url": { "raw": "{{gateway_url}}/api/users/auth/recover", "host": ["{{gateway_url}}"], "path": ["api", "users", "auth", "recover"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Users",
+      "item": [
+        {
+          "name": "5. Fetch All Users",
+          "request": {
+            "method": "GET",
             "url": { "raw": "{{gateway_url}}/api/users", "host": ["{{gateway_url}}"], "path": ["api", "users"] }
+          }
+        },
+        {
+          "name": "6. Get User by Phone",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{gateway_url}}/api/users/{{test_phone}}", "host": ["{{gateway_url}}"], "path": ["api", "users", "{{test_phone}}"] }
           }
         }
       ]
@@ -60,33 +91,34 @@
       "name": "Bikes",
       "item": [
         {
-          "name": "5. Save Bike",
+          "name": "7. Save Bike",
           "request": {
             "method": "POST",
             "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"model\": \"{{test_bike_model}}\",\n  \"user\": \"{{test_phone}}\"\n}"
+              "raw": "{\n  \"brand\": \"{{test_bike_brand}}\",\n  \"model\": \"{{test_bike_model}}\",\n  \"user\": \"{{test_phone}}\"\n}"
             },
             "url": { "raw": "{{gateway_url}}/api/users/bikes", "host": ["{{gateway_url}}"], "path": ["api", "users", "bikes"] }
           }
         },
         {
-          "name": "6. Fetch Bikes by Phone",
+          "name": "8. Fetch Bikes by Phone",
           "request": {
             "method": "GET",
             "url": { "raw": "{{gateway_url}}/api/users/bikes/{{test_phone}}", "host": ["{{gateway_url}}"], "path": ["api", "users", "bikes", "{{test_phone}}"] }
           }
         },
         {
-          "name": "7. Get User Bike",
+          "name": "9. Get User Bike",
           "request": {
             "method": "GET",
             "url": {
-              "raw": "{{gateway_url}}/api/users/bikes?model={{test_bike_model}}&phone={{test_phone}}",
+              "raw": "{{gateway_url}}/api/users/bikes?brand={{test_bike_brand}}&model={{test_bike_model}}&phone={{test_phone}}",
               "host": ["{{gateway_url}}"],
               "path": ["api", "users", "bikes"],
               "query": [
+                { "key": "brand", "value": "{{test_bike_brand}}" },
                 { "key": "model", "value": "{{test_bike_model}}" },
                 { "key": "phone", "value": "{{test_phone}}" }
               ]
@@ -94,13 +126,13 @@
           }
         },
         {
-          "name": "8. Delete Bike",
+          "name": "10. Delete Bike",
           "request": {
             "method": "DELETE",
             "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"model\": \"{{test_bike_model}}\",\n  \"user\": \"{{test_phone}}\"\n}"
+              "raw": "{\n  \"brand\": \"{{test_bike_brand}}\",\n  \"model\": \"{{test_bike_model}}\",\n  \"user\": \"{{test_phone}}\"\n}"
             },
             "url": { "raw": "{{gateway_url}}/api/users/bikes", "host": ["{{gateway_url}}"], "path": ["api", "users", "bikes"] }
           }
@@ -111,7 +143,7 @@
       "name": "Document Ingestion",
       "item": [
         {
-          "name": "9. Ingest Document",
+          "name": "11. Ingest Document",
           "request": {
             "method": "POST",
             "header": [],
@@ -133,7 +165,7 @@
           }
         },
         {
-          "name": "10. Ingest Multiple Documents (Batch)",
+          "name": "12. Ingest Multiple Documents (Batch)",
           "request": {
             "method": "POST",
             "header": [],
@@ -160,7 +192,7 @@
           }
         },
         {
-          "name": "11. Fetch All Documents",
+          "name": "13. Fetch All Documents",
           "request": {
             "method": "GET",
             "header": [],
@@ -172,7 +204,7 @@
           }
         },
         {
-          "name": "12. Get Document Status",
+          "name": "14. Get Document Status",
           "request": {
             "method": "GET",
             "header": [],
@@ -184,7 +216,7 @@
           }
         },
         {
-          "name": "13. Fetch Documents by Status",
+          "name": "15. Fetch Documents by Status",
           "request": {
             "method": "GET",
             "header": [],

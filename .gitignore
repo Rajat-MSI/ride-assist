@@ -3,3 +3,10 @@
 **/src/main/resources/docs/**
 **/src/main/resources/docs_staging/
 **/src/main/resources/docs_staging/**
+
+# Documentation and generated PDFs
+revised_auth_plan.pdf
+arc-docs/
+RideAssist_Auth_Architecture_and_Plan.pdf
+docs/
+*.pdf
