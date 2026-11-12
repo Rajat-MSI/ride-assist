@@ -3,11 +3,6 @@ spring:
     name: gateway-service
   codec:
     max-in-memory-size: 100MB
-  security:
-    oauth2:
-      resourceserver:
-        jwt:
-          issuer-uri: http://localhost:7080/realms/rideassist-realm
 server:
   port: 8081
 eureka:
@@ -18,3 +13,6 @@ eureka:
       defaultZone: http://localhost:8761/eureka/
     register-with-eureka: true
     fetch-registry: true
+app:
+  jwt:
+    secret: ${JWT_SECRET}

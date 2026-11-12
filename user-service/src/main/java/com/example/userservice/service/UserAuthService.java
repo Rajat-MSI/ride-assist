@@ -12,8 +12,6 @@ import org.modelmapper.ModelMapper;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
-import java.util.Map;
-
 @Slf4j
 @Service
 public class UserAuthService
@@ -23,7 +21,7 @@ public class UserAuthService
     @Autowired
     private OtpService otpService;
     @Autowired
-    private KeycloakAuthService keycloakAuthService;
+    private JwtService jwtService;
     @Autowired
     private ModelMapper modelMapper;
 
@@ -35,7 +33,7 @@ public class UserAuthService
             throw new BusinessContextException("phone number is required");
         }
         otpService.generateOtp(phone);
-        return new MessageResponse("OTP sent successfully to " + phone,true);
+        return new MessageResponse("OTP sent successfully to " + phone, true);
     }
 
     public AuthResponse verifyOtp(VerifyOtpRequest otpRequest)
@@ -43,7 +41,7 @@ public class UserAuthService
         String phone = otpRequest.getPhone();
         String otp = otpRequest.getOtp();
 
-        boolean isValid = otpService.validateOtp(phone,otp);
+        boolean isValid = otpService.validateOtp(phone, otp);
         if(!isValid)
         {
             throw new BusinessContextException("invalid or expired OTP");
@@ -55,27 +53,27 @@ public class UserAuthService
         {
             isNewUser = true;
             log.warn("{} not found in the system, registering new user", phone);
-            String keyCloakId = keycloakAuthService.createUserInKeycloak(phone);
             user = User.builder()
                     .phone(phone)
-                    .keyCloakId(keyCloakId)
                     .role(UserRole.USER)
                     .build();
             user = userRepository.save(user);
         }
-            Map<String, Object> tokenResponse = keycloakAuthService.obtainTokenForPhone(phone);
 
-            var userResponse = modelMapper.map(user, UserResponse.class);
+        String accessToken = jwtService.generateAccessToken(user);
+        String refreshToken = jwtService.generateRefreshToken(user);
 
-            return AuthResponse.builder()
-                    .accessToken((String) tokenResponse.get("access_token"))
-                    .refreshToken((String) tokenResponse.get("refresh_token"))
-                    .expiresIn((Integer) tokenResponse.get("expires_in"))
-                    .refreshExpiresIn((Integer) tokenResponse.get("refresh_expires_in"))
-                    .tokenType((String) tokenResponse.getOrDefault("token_type", "Bearer"))
-                    .isNewUser(isNewUser)
-                    .user(userResponse)
-                    .build();
+        var userResponse = modelMapper.map(user, UserResponse.class);
+
+        return AuthResponse.builder()
+                .accessToken(accessToken)
+                .refreshToken(refreshToken)
+                .expiresIn(jwtService.getAccessTokenExpirationSeconds())
+                .refreshExpiresIn(jwtService.getRefreshTokenExpirationSeconds())
+                .tokenType("Bearer")
+                .isNewUser(isNewUser)
+                .user(userResponse)
+                .build();
     }
 
     public MessageResponse sendRecoveryOtp(EmailOtpRequest otpRequest)
@@ -86,18 +84,18 @@ public class UserAuthService
             throw new BusinessContextException("email is required");
         }
 
-        userRepository.findByEmail(email).orElseThrow(() -> new ResourceNotFoundException("user","email",email));
+        userRepository.findByEmail(email).orElseThrow(() -> new ResourceNotFoundException("user", "email", email));
         otpService.generateOtp(email);
-        return new MessageResponse("recovery OTP sent successfully to " + email,true);
+        return new MessageResponse("recovery OTP sent successfully to " + email, true);
     }
 
-    public AuthResponse recoverAccount(RecoverAccountRequest accountRequest)
+    public void recoverAccount(RecoverAccountRequest accountRequest)
     {
         String email = accountRequest.getEmail();
         String otp = accountRequest.getOtp();
         String newPhone = accountRequest.getNewPhone();
 
-        boolean isValid = otpService.validateOtp(email,otp);
+        boolean isValid = otpService.validateOtp(email, otp);
         if (!isValid)
         {
             throw new BusinessContextException("invalid or expired OTP");
@@ -105,26 +103,12 @@ public class UserAuthService
 
         if (userRepository.existsByPhone(newPhone))
         {
-            throw new ResourceAlreadyExistsException("phone number "+newPhone+ " is already in use");
+            throw new ResourceAlreadyExistsException("phone number " + newPhone + " is already in use");
         }
 
-        User user = userRepository.findByEmail(email).orElseThrow(() -> new ResourceNotFoundException("user","email",email));
-        keycloakAuthService.updateUserPhone(user.getKeyCloakId(),newPhone);
+        User user = userRepository.findByEmail(email).orElseThrow(() -> new ResourceNotFoundException("user", "email", email));
         user.setPhone(newPhone);
         user = userRepository.save(user);
         log.info("Account recovered for user [{}]. Phone updated to [{}]", user.getId(), newPhone);
-
-        Map<String, Object> tokenResponse = keycloakAuthService.obtainTokenForPhone(newPhone);
-        UserResponse userResponse = modelMapper.map(user, UserResponse.class);
-
-        return AuthResponse.builder()
-                .accessToken((String) tokenResponse.get("access_token"))
-                .refreshToken((String) tokenResponse.get("refresh_token"))
-                .expiresIn((Integer) tokenResponse.get("expires_in"))
-                .refreshExpiresIn((Integer) tokenResponse.get("refresh_expires_in"))
-                .tokenType((String) tokenResponse.getOrDefault("token_type", "Bearer"))
-                .isNewUser(false)
-                .user(userResponse)
-                .build();
     }
 }

@@ -4,10 +4,3 @@ spring:
   config:
     import:
       - optional:configserver:http://localhost:8888
-
-app:
-  keycloak:
-    base-url: ${KEYCLOAK_URL:http://localhost:7080}
-    realm: rideassist-realm
-    client-id: rideassist-client
-    client-secret: ${KEYCLOAK_CLIENT_SECRET:}

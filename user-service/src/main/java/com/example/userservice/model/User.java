@@ -17,7 +17,6 @@ public class User
 {
     @Id
     private String id;
-    private String keyCloakId;
     private String firstname;
     private String lastname;
     @Indexed(unique = true)

@@ -29,25 +29,6 @@ public class UserService
                 .toList();
     }
 
-    public UserResponse saveUser(UserRequest userRequest)
-    {
-        if(userRepository.existsByPhone(userRequest.getPhone()))
-        {
-            throw new ResourceAlreadyExistsException("user already exists");
-        }
-
-        var user = User.builder()
-                .firstname(userRequest.getFirstname())
-                .lastname(userRequest.getLastname())
-                .phone(userRequest.getPhone())
-                .email(userRequest.getEmail())
-                .role(UserRole.USER)
-                .build();
-
-        var savedUser= userRepository.save(user);
-        return modelMapper.map(savedUser,UserResponse.class);
-    }
-
     public UserResponse getUser(String phone)
     {
         if(!userRepository.existsByPhone(phone))

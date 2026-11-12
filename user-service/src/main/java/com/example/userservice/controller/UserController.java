@@ -54,7 +54,7 @@ public class UserController
     @PostMapping("/auth/recover")
     public ResponseEntity<?> recoverAccount(@RequestBody RecoverAccountRequest accountRequest)
     {
-        return ResponseEntity.ok(userAuthService.recoverAccount(accountRequest));
+        return ResponseEntity.ok(new MessageResponse("account recovered, please login with your new number",true));
     }
 
     // ==========================================

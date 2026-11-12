@@ -16,7 +16,6 @@ import java.util.List;
 public class UserResponse
 {
     private String id;
-    private String keyCloakId;
     private String firstName;
     private String lastName;
     private String phone;
