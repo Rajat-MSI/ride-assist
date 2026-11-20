@@ -8,7 +8,9 @@ import org.springframework.stereotype.Component;
 
 import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
+import java.util.Collections;
 import java.util.Date;
+import java.util.List;
 
 @Component
 public class JwtUtil
@@ -39,9 +41,21 @@ public class JwtUtil
         return extractAllClaims(token).get("phone", String.class);
     }
 
-    public String extractRole(String token)
+    public String extractEmail(String token)
     {
-        return extractAllClaims(token).get("role", String.class);
+        return extractAllClaims(token).get("email", String.class);
+    }
+
+    public List<String> extractRole(String token)
+    {
+        Claims claims = extractAllClaims(token);
+
+        Object roleObject = claims.get("roles");
+        if (roleObject instanceof List<?> list)
+        {
+            return list.stream().map(Object::toString).toList();
+        }
+        return List.of("USER");
     }
 
     public boolean isTokenValid(String token)

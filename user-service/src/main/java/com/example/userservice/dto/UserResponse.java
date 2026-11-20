@@ -1,13 +1,12 @@
 package com.example.userservice.dto;
 
-import com.example.userservice.model.Bike;
 import com.example.userservice.model.UserRole;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
-import java.util.List;
+import java.util.Set;
 
 @Data
 @AllArgsConstructor
@@ -20,5 +19,5 @@ public class UserResponse
     private String lastName;
     private String phone;
     private String email;
-    private UserRole role;
+    private Set<UserRole> role;
 }

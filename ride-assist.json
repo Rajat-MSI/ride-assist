@@ -5,27 +5,20 @@
     "description": "Ride Assist API collection."
   },
   "variable": [
-    { "key": "gateway_url", "value": "http://localhost:8081", "type": "string" },
-    { "key": "test_phone", "value": "9876543210", "type": "string" },
-    { "key": "test_email", "value": "rajat@example.com", "type": "string" },
-    { "key": "test_otp", "value": "123456", "type": "string" },
-    { "key": "test_new_phone", "value": "9123456789", "type": "string" },
-    { "key": "test_bike_brand", "value": "Royal Enfield", "type": "string" },
-    { "key": "test_bike_model", "value": "Hunter 350 Dual Channel", "type": "string" },
-    { "key": "test_doc_id", "value": "sample_doc_id", "type": "string" }
+    { "key": "gateway_url", "value": "http://localhost:8081", "type": "string" }
   ],
   "item": [
     {
       "name": "Authentication",
       "item": [
         {
-          "name": "1. Auth - Send Phone OTP",
+          "name": "1. Auth - Send Email OTP",
           "request": {
             "method": "POST",
             "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"phone\": \"{{test_phone}}\"\n}"
+              "raw": "{\n  \"email\": \"rajat@example.com\"\n}"
             },
             "url": { "raw": "{{gateway_url}}/api/users/auth/send-otp", "host": ["{{gateway_url}}"], "path": ["api", "users", "auth", "send-otp"] }
           }
@@ -37,7 +30,7 @@
             "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"phone\": \"{{test_phone}}\",\n  \"otp\": \"{{test_otp}}\"\n}"
+              "raw": "{\n  \"email\": \"rajat@example.com\",\n  \"otp\": \"123456\"\n}"
             },
             "url": { "raw": "{{gateway_url}}/api/users/auth/verify-otp", "host": ["{{gateway_url}}"], "path": ["api", "users", "auth", "verify-otp"] }
           }
@@ -49,7 +42,7 @@
             "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"email\": \"{{test_email}}\"\n}"
+              "raw": "{\n  \"email\": \"rajat@example.com\"\n}"
             },
             "url": { "raw": "{{gateway_url}}/api/users/auth/recover/send-otp", "host": ["{{gateway_url}}"], "path": ["api", "users", "auth", "recover", "send-otp"] }
           }
@@ -61,7 +54,7 @@
             "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"email\": \"{{test_email}}\",\n  \"otp\": \"{{test_otp}}\",\n  \"newPhone\": \"{{test_new_phone}}\"\n}"
+              "raw": "{\n  \"email\": \"rajat@example.com\",\n  \"otp\": \"123456\",\n  \"newPhone\": \"9123456789\"\n}"
             },
             "url": { "raw": "{{gateway_url}}/api/users/auth/recover", "host": ["{{gateway_url}}"], "path": ["api", "users", "auth", "recover"] }
           }
@@ -79,10 +72,10 @@
           }
         },
         {
-          "name": "6. Get User by Phone",
+          "name": "6. Get User by Email",
           "request": {
             "method": "GET",
-            "url": { "raw": "{{gateway_url}}/api/users/{{test_phone}}", "host": ["{{gateway_url}}"], "path": ["api", "users", "{{test_phone}}"] }
+            "url": { "raw": "{{gateway_url}}/api/users/rajat@example.com", "host": ["{{gateway_url}}"], "path": ["api", "users", "rajat@example.com"] }
           }
         }
       ]
@@ -97,16 +90,16 @@
             "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"brand\": \"{{test_bike_brand}}\",\n  \"model\": \"{{test_bike_model}}\",\n  \"user\": \"{{test_phone}}\"\n}"
+              "raw": "{\n  \"brand\": \"Royal Enfield\",\n  \"model\": \"Hunter 350 Dual Channel\",\n  \"user\": \"rajat@example.com\"\n}"
             },
             "url": { "raw": "{{gateway_url}}/api/users/bikes", "host": ["{{gateway_url}}"], "path": ["api", "users", "bikes"] }
           }
         },
         {
-          "name": "8. Fetch Bikes by Phone",
+          "name": "8. Fetch Bikes by Email",
           "request": {
             "method": "GET",
-            "url": { "raw": "{{gateway_url}}/api/users/bikes/{{test_phone}}", "host": ["{{gateway_url}}"], "path": ["api", "users", "bikes", "{{test_phone}}"] }
+            "url": { "raw": "{{gateway_url}}/api/users/bikes/rajat@example.com", "host": ["{{gateway_url}}"], "path": ["api", "users", "bikes", "rajat@example.com"] }
           }
         },
         {
@@ -114,13 +107,13 @@
           "request": {
             "method": "GET",
             "url": {
-              "raw": "{{gateway_url}}/api/users/bikes?brand={{test_bike_brand}}&model={{test_bike_model}}&phone={{test_phone}}",
+              "raw": "{{gateway_url}}/api/users/bikes?brand=Royal Enfield&model=Hunter 350 Dual Channel&email=rajat@example.com",
               "host": ["{{gateway_url}}"],
               "path": ["api", "users", "bikes"],
               "query": [
-                { "key": "brand", "value": "{{test_bike_brand}}" },
-                { "key": "model", "value": "{{test_bike_model}}" },
-                { "key": "phone", "value": "{{test_phone}}" }
+                { "key": "brand", "value": "Royal Enfield" },
+                { "key": "model", "value": "Hunter 350 Dual Channel" },
+                { "key": "email", "value": "rajat@example.com" }
               ]
             }
           }
@@ -132,7 +125,7 @@
             "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"brand\": \"{{test_bike_brand}}\",\n  \"model\": \"{{test_bike_model}}\",\n  \"user\": \"{{test_phone}}\"\n}"
+              "raw": "{\n  \"brand\": \"Royal Enfield\",\n  \"model\": \"Hunter 350 Dual Channel\",\n  \"user\": \"rajat@example.com\"\n}"
             },
             "url": { "raw": "{{gateway_url}}/api/users/bikes", "host": ["{{gateway_url}}"], "path": ["api", "users", "bikes"] }
           }
@@ -209,9 +202,9 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{gateway_url}}/api/ai/doc/status/{{test_doc_id}}",
+              "raw": "{{gateway_url}}/api/ai/doc/status/sample_doc_id",
               "host": ["{{gateway_url}}"],
-              "path": ["api", "ai", "doc", "status", "{{test_doc_id}}"]
+              "path": ["api", "ai", "doc", "status", "sample_doc_id"]
             }
           }
         },

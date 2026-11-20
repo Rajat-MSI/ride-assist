@@ -29,13 +29,9 @@ public class UserService
                 .toList();
     }
 
-    public UserResponse getUser(String phone)
+    public UserResponse getUser(String email)
     {
-        if(!userRepository.existsByPhone(phone))
-        {
-            throw new ResourceNotFoundException("user","phone",phone);
-        }
-        var user = userRepository.findByPhone(phone);
+        User user = userRepository.findByEmail(email).orElseThrow(() ->  new ResourceNotFoundException("user","email",email));
         return modelMapper.map(user, UserResponse.class);
     }
 

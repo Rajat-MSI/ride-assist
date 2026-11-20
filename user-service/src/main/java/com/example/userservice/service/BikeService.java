@@ -23,9 +23,9 @@ public class BikeService
     @Autowired
     private UserRepository userRepository;
 
-    public List<BikeRequest> fetchBike(String phone)
+    public List<BikeRequest> fetchBike(String email)
     {
-        return bikeRepository.findByUser(phone)
+        return bikeRepository.findByUser(email)
                 .stream()
                 .map(bike -> modelMapper.map(bike, BikeRequest.class))
                 .toList();
@@ -35,7 +35,9 @@ public class BikeService
     {
         bikeRequest.setModel(bikeRequest.getModel().toLowerCase());
         bikeRequest.setBrand(bikeRequest.getBrand().toLowerCase());
-        if(!userRepository.existsByPhone(bikeRequest.getUser()))
+        bikeRequest.setUser(bikeRequest.getUser());
+
+        if(!userRepository.existsByEmail(bikeRequest.getUser()))
         {
             throw new BusinessContextException("user does not exists");
         }
@@ -52,20 +54,20 @@ public class BikeService
         return bikeRepository.save(bike);
     }
 
-    public Bike getUserBike(String brand, String model, String phone)
+    public Bike getUserBike(String brand, String model, String email)
     {
-        if (!bikeRepository.existsByBrandAndModelIgnoreCaseAndUser(brand,model, phone))
+        if (!bikeRepository.existsByBrandAndModelIgnoreCaseAndUser(brand,model, email))
         {
             throw new ResourceNotFoundException(
                     "bike", "model", model);
         }
-        return bikeRepository.findByModelAndUser(model.toLowerCase(), phone);
+        return bikeRepository.findByModelAndUser(model.toLowerCase(), email);
     }
 
     public void deleteBike(BikeRequest bikeRequest)
     {
         bikeRequest.setModel(bikeRequest.getModel().toLowerCase());
-        if(!userRepository.existsByPhone(bikeRequest.getUser()))
+        if(!userRepository.existsByEmail(bikeRequest.getUser()))
         {
             throw new BusinessContextException("user does not exists");
         }

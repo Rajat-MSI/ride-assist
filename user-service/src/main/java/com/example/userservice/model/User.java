@@ -9,6 +9,7 @@ import org.springframework.data.mongodb.core.index.Indexed;
 import org.springframework.data.mongodb.core.mapping.Document;
 
 import java.time.LocalDateTime;
+import java.util.Set;
 
 @Data
 @Document(collection = "users")
@@ -19,11 +20,11 @@ public class User
     private String id;
     private String firstname;
     private String lastname;
-    @Indexed(unique = true)
-    private String phone;
     @Indexed(unique = true, sparse = true)
+    private String phone;
+    @Indexed(unique = true)
     private String email;
-    private UserRole role;
+    private Set<UserRole> role;
     @CreatedDate
     private LocalDateTime createdAt;
     @LastModifiedBy

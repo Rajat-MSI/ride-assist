@@ -1,0 +1,65 @@
+spring:
+  application:
+    name: ai-service
+  devtools:
+    restart:
+      enabled: false
+  servlet:
+    multipart:
+      max-file-size: 100MB
+      max-request-size: 100MB
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+    consumer:
+      group-id: ai-service-group
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
+      properties:
+        spring.json.trusted.packages: "com.example.aiservice.*"
+  ai:
+    ollama:
+      base-url: ${OLLAMA_BASE_URL:http://localhost:11434}
+      chat:
+        model: llama3.2:3b
+        temperature: 0.3
+      embedding:
+        model: nomic-embed-text
+    vectorstore:
+      mongodb:
+        collection-name: manuals_db
+        path-name: embedding
+        index-name: vector_index
+        initialize-schema: true
+        metadata-fields-to-filter:
+          - brand
+          - model
+  mongodb:
+    uri: mongodb://localhost:27018/rider_db
+
+server:
+  port: 8083
+
+eureka:
+  instance:
+    prefer-ip-address: true
+  client:
+    serviceUrl:
+      defaultZone: http://localhost:8761/eureka/
+    register-with-eureka: true
+    fetch-registry: true
+
+logging:
+  level:
+    org:
+      springframework:
+        ai:
+          chat:
+            client:
+              advisor: DEBUG
+
+app:
+  docs-dir: ${DOCS_DIR:ai-service/src/main/resources/docs}

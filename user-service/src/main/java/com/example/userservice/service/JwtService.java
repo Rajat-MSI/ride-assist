@@ -11,6 +11,7 @@ import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 @Service
@@ -32,9 +33,12 @@ public class JwtService
 
     public String generateAccessToken(User user)
     {
+        List<String> roles = (user.getRole() != null && !user.getRole().isEmpty()) ? user.getRole().stream()
+                .map(Enum::name).toList() : List.of("USER");
+
         Map<String, Object> claims = new HashMap<>();
-        claims.put("phone", user.getPhone());
-        claims.put("role", user.getRole() != null ? user.getRole().name() : "USER");
+        claims.put("email", user.getEmail());
+        claims.put("roles", roles);
 
         Date now = new Date();
         Date expiry = new Date(now.getTime() + accessTokenExpirationMs);
@@ -75,9 +79,9 @@ public class JwtService
         return extractAllClaims(token).getSubject();
     }
 
-    public String extractPhone(String token)
+    public String extractEmail(String token)
     {
-        return extractAllClaims(token).get("phone", String.class);
+        return extractAllClaims(token).get("email", String.class);
     }
 
     public boolean isTokenValid(String token)

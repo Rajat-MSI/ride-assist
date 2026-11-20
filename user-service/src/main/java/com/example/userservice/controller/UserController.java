@@ -29,9 +29,9 @@ public class UserController
 
     // Step 1: Send OTP to phone (unified trigger for both new user registration and existing user login)
     @PostMapping("/auth/send-otp")
-    public ResponseEntity<?> sendPhoneOtp(@RequestBody PhoneOtpRequest otpRequest)
+    public ResponseEntity<?> sendPhoneOtp(@RequestBody EmailOtpRequest otpRequest)
     {
-        return ResponseEntity.ok(userAuthService.sendPhoneOtp(otpRequest));
+        return ResponseEntity.ok(userAuthService.sendOtp(otpRequest));
     }
 
     // Step 2: Verify OTP and authenticate
@@ -67,19 +67,19 @@ public class UserController
         return ResponseEntity.ok(userService.fetchUser());
     }
 
-    @GetMapping("/{phone}")
-    public ResponseEntity<UserResponse> getUser(@PathVariable String phone)
+    @GetMapping("/{email}")
+    public ResponseEntity<UserResponse> getUser(@PathVariable String email)
     {
-        return ResponseEntity.ok(userService.getUser(phone));
+        return ResponseEntity.ok(userService.getUser(email));
     }
 
     // ==========================================
     // Bike APIs
     // ==========================================
-    @GetMapping("/bikes/{phone}")
-    public ResponseEntity<List<BikeRequest>> fetchBike(@PathVariable String phone)
+    @GetMapping("/bikes/{email}")
+    public ResponseEntity<List<BikeRequest>> fetchBike(@PathVariable String email)
     {
-        return ResponseEntity.ok(bikeService.fetchBike(phone));
+        return ResponseEntity.ok(bikeService.fetchBike(email));
     }
 
     @PostMapping("/bikes")
@@ -89,9 +89,9 @@ public class UserController
     }
 
     @GetMapping("/bikes")
-    public ResponseEntity<Bike> getUserBike(@RequestParam String brand, @RequestParam String model, @RequestParam String phone)
+    public ResponseEntity<Bike> getUserBike(@RequestParam String brand, @RequestParam String model, @RequestParam String email)
     {
-        return ResponseEntity.ok(bikeService.getUserBike(brand, model, phone));
+        return ResponseEntity.ok(bikeService.getUserBike(brand, model, email));
     }
 
     @DeleteMapping("/bikes")

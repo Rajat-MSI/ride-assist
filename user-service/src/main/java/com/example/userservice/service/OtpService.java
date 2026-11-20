@@ -1,43 +1,90 @@
 package com.example.userservice.service;
 
+import com.example.commonexecptionhandler.exception.BusinessContextException;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
-import java.time.Instant;
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
+import java.time.Duration;
 
 @Slf4j
 @Service
 public class OtpService
 {
-    private static final long OTP_VALIDITY_SECONDS = 300; // 5 minutes
+//    time for OTP to remain valid in redis before auto-expiring
+    private static final Duration OTP_TTL = Duration.ofMinutes(5);
+//    time for user to wait before requesting another OTP
+    private static final Duration COOLDOWN_TTL = Duration.ofSeconds(120);
+//    sliding window for counting daily OTP requests within specified time-interval
+    private static final Duration DAILY_QUOTA_TTL = Duration.ofHours(24);
+//    max OTPs a single phone/email can request per day
+    private static final int MAX_DAILY_OTP = 10;
+//    wrong attempts allowed before otp is permanently purged
+    private static final int MAX_FAILED_ATTEMPTS = 3;
+
+
+//    cryptographically secure random number generator to prevent predictable OTP guessing
     private static final SecureRandom RANDOM = new SecureRandom();
 
-    private record OtpEntry(String otp, Instant expiryTime) {}
+    @Autowired
+    private StringRedisTemplate redisTemplate;
 
-    // Key can be phone number or email address
-    private final Map<String, OtpEntry> otpStore = new ConcurrentHashMap<>();
+//    salt used to hash otp
+    @Value("${app.security.otp-salt}")
+    private String salt;
 
-    // Generates a 6-digit OTP, stores it with expiry, and returns it
     public String generateOtp(String target)
     {
-        // 6-digit random number (100000 - 999999)
-        if(!otpStore.isEmpty())
+        String normalizedTarget = target.trim();
+        String cooldownKey = "otp:cooldown:" + normalizedTarget;
+        String dailyKey = "otp:daily:" + normalizedTarget;
+        String hashKey = "otp:hash:" + normalizedTarget;
+        String attemptsKey = "otp:attempts:" + normalizedTarget;
+
+//        anti-flood check
+//        hasKey checks if cooldown is still active in redis for specified target
+        if (Boolean.TRUE.equals(redisTemplate.hasKey(cooldownKey)))
         {
-            otpStore.clear();
+            Long expireSeconds = redisTemplate.getExpire(cooldownKey);
+            throw new BusinessContextException("Please wait " + (expireSeconds != null ? expireSeconds : 60) + " seconds before requesting a new OTP");
         }
 
-        String otp = String.valueOf(100000 + RANDOM.nextInt(900000));
-        Instant expiry = Instant.now().plusSeconds(OTP_VALIDITY_SECONDS);
-        otpStore.put(target, new OtpEntry(otp, expiry));
+//        daily quota check
+//        dailyKey reads how many OTPs were generated today for the current user
+        String dailyCountStr = redisTemplate.opsForValue().get(dailyKey);
+        int dailyCount = dailyCountStr != null ? Integer.parseInt(dailyCountStr) : 0;
+        if(dailyCount >= MAX_DAILY_OTP)
+        {
+            throw new BusinessContextException("daily OTP quota exceeded, try again tomorrow");
+        }
 
-        log.info("Generated OTP [{}] for target [{}] (expires in 5 minutes)", otp, target);
+//        produces a random 6-digit number between 100000 and 900000
+        String otp = String.valueOf(100000 + RANDOM.nextInt(900000));
+        String hashedOtp = hashOtp(normalizedTarget,otp);
+
+//        stores salted hash in redis and automatically deletes after 5 minutes
+        redisTemplate.opsForValue().set(hashKey,hashedOtp,OTP_TTL);
+//        starts the 60-second re-send lock in redis
+        redisTemplate.opsForValue().set(cooldownKey,"active",COOLDOWN_TTL);
+//        clears any previous wrong-attemp counters for a fresh start
+        redisTemplate.delete(attemptsKey);
+
+//        +1 to the user's daily count
+        redisTemplate.opsForValue().increment(dailyKey);
+        if(dailyCount == 0)
+        {
+            redisTemplate.expire(dailyKey, DAILY_QUOTA_TTL);
+        }
+        log.warn("Secure OTP generated for [{}] (cached in Redis with 5-minute TTL)", normalizedTarget);
         return otp;
     }
 
-    // Validates the OTP against the target (phone or email) and removes it upon success
     public boolean validateOtp(String target, String otp)
     {
         if (target == null || otp == null)
@@ -45,34 +92,58 @@ public class OtpService
             return false;
         }
 
-        OtpEntry entry = otpStore.get(target);
-        if (entry == null)
+        String normalizedTarget = target.trim();
+        String hashKey = "otp:hash:" + normalizedTarget;
+        String attemptsKey = "otp:attempts:" + normalizedTarget;
+
+        String storedHash = redisTemplate.opsForValue().get(hashKey);
+        if(storedHash == null)
         {
-            log.warn("No OTP record found for target [{}]", target);
             return false;
         }
 
-        if (Instant.now().isAfter(entry.expiryTime()))
+//        automatically increment the failure counter by +1
+        Long attempts = redisTemplate.opsForValue().increment(attemptsKey);
+//        if attacker tries more than specified limit then destroy both keys
+        if(attempts != null && attempts > MAX_FAILED_ATTEMPTS)
         {
-            log.warn("OTP for target [{}] has expired", target);
-            otpStore.remove(target);
-            return false;
+            redisTemplate.delete(hashKey);
+            redisTemplate.delete(attemptsKey);
+            throw new BusinessContextException("too many incorrect attempts, please request a new OTP");
         }
 
-        if (entry.otp().equals(otp.trim()))
+//        it hashes user entered otp
+        String computedHash = hashOtp(normalizedTarget, otp.trim());
+//        if stored hash equals user entered otp has then give access and delete other keys
+        if(storedHash.equals(computedHash))
         {
-            log.info("OTP validated successfully for target [{}]", target);
-            otpStore.remove(target); // Single-use OTP
+            redisTemplate.delete(hashKey);
+            redisTemplate.delete(attemptsKey);
             return true;
         }
-
-        log.warn("Invalid OTP supplied for target [{}]", target);
+        log.error("Invalid OTP supplied for target [{}]. Attempt: {}/{}", normalizedTarget, attempts, MAX_FAILED_ATTEMPTS);
         return false;
     }
 
-    // Clear expired entries periodically or on demand
-    public void removeOtp(String target)
+
+//    this method is use to hash the otp
+    private String hashOtp(String target, String otp)
     {
-        otpStore.remove(target);
+        try
+        {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            String combined = otp + ":" + target + ":" + salt;
+            byte[] hashBytes = digest.digest(combined.getBytes(StandardCharsets.UTF_8));
+            StringBuilder builder = new StringBuilder();
+            for(byte b : hashBytes)
+            {
+                builder.append(String.format("%02x",b));
+            }
+            return builder.toString();
+        }
+        catch (NoSuchAlgorithmException e)
+        {
+            throw new RuntimeException("SHA-256 algorithm not available", e);
+        }
     }
 }

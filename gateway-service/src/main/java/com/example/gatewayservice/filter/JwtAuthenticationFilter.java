@@ -36,22 +36,26 @@ public class JwtAuthenticationFilter implements WebFilter
 
         if (jwtUtil.isTokenValid(token))
         {
+            String email = jwtUtil.extractEmail(token);
             String phone = jwtUtil.extractPhone(token);
-            String role = jwtUtil.extractRole(token);
+            List<String> roles = jwtUtil.extractRole(token);
             String userId = jwtUtil.extractUserId(token);
 
-            List<SimpleGrantedAuthority> authorities = (role != null)
-                    ? List.of(new SimpleGrantedAuthority("ROLE_" + role.toUpperCase()))
-                    : Collections.emptyList();
+            List<SimpleGrantedAuthority> authorities = roles.stream()
+                    .map(r -> new SimpleGrantedAuthority(r.startsWith("ROLE_") ? r.toUpperCase()
+                            : "ROLE_" + r.toUpperCase())).toList();
+
+            String principal = email != null && !email.isBlank() ? email : (phone != null ? phone : userId);
 
             UsernamePasswordAuthenticationToken authentication =
-                    new UsernamePasswordAuthenticationToken(phone != null ? phone : userId, null, authorities);
+                    new UsernamePasswordAuthenticationToken(principal, null, authorities);
 
             // Mutate request headers with user details for downstream microservices
             ServerHttpRequest mutatedRequest = exchange.getRequest().mutate()
                     .header("X-User-Id", userId != null ? userId : "")
+                    .header("X-User-Email", email != null ? email : "")
                     .header("X-User-Phone", phone != null ? phone : "")
-                    .header("X-User-Role", role != null ? role : "")
+                    .header("X-User-Role", String.join(",", roles))
                     .build();
 
             ServerWebExchange mutatedExchange = exchange.mutate().request(mutatedRequest).build();

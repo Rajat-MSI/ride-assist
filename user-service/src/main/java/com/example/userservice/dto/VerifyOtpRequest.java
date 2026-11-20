@@ -9,6 +9,6 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor
 public class VerifyOtpRequest
 {
-    private String phone;
+    private String email;
     private String otp;
 }

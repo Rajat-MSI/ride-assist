@@ -4,6 +4,7 @@ import com.example.gatewayservice.filter.JwtAuthenticationFilter;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.reactive.EnableWebFluxSecurity;
 import org.springframework.security.config.web.server.SecurityWebFiltersOrder;
@@ -30,8 +31,19 @@ public class SecurityConfig
                         // Public actuator and discovery
                         .pathMatchers("/actuator/**", "/eureka/**").permitAll()
 
-                        // All other endpoints require valid JWT authentication
-                        .anyExchange().authenticated()
+                        // Bike APIs: Authorized for both regular Riders (USER) and Admins (ADMIN)
+                        .pathMatchers("/api/users/bikes/**").hasAnyRole("USER", "ADMIN")
+                        .pathMatchers("/api/users/bikes").hasAnyRole("USER", "ADMIN")
+
+                        // User Service Admin APIs: Restricted to ADMIN only
+                        .pathMatchers(HttpMethod.GET, "/api/users").hasRole("ADMIN")
+                        .pathMatchers(HttpMethod.GET, "/api/users/{phone}").hasRole("ADMIN")
+
+                        // AI Service Manual Ingestion & Status APIs: Restricted to ADMIN only
+                        .pathMatchers("/api/ai/**").hasRole("ADMIN")
+
+                        // Any other endpoint fallback requires ADMIN role
+                        .anyExchange().hasRole("ADMIN")
                 )
                 .addFilterAt(jwtAuthenticationFilter, SecurityWebFiltersOrder.AUTHENTICATION)
                 .build();
