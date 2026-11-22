@@ -34,7 +34,5 @@ app:
   security:
     otp-salt: ${OTP_SALT}
   notification:
-    login-channels:
-      - EMAIL
-    recovery-channels:
-      - EMAIL
+    login-channels: EMAIL
+    recovery-channels: EMAIL

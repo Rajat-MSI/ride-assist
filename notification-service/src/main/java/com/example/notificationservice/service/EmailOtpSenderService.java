@@ -50,7 +50,7 @@ public class EmailOtpSenderService implements OtpSenderService
         }
         catch (Exception e)
         {
-            log.error("failed to send recovery email OTP ot [{}]: {}",targetEmail,e.getMessage());
+            log.error("failed to send email OTP ot [{}]: {}",targetEmail,e.getMessage());
             return false;
         }
     }

@@ -38,9 +38,9 @@ public class UserAuthService
     @Autowired
     private KafkaTemplate<String, Object> kafkaTemplate;
 
-    @Value("${app.notification.login-channels}")
+    @Value("${app.notification.login-channels:EMAIL}")
     private List<String> loginChannels;
-    @Value("${app.notification.recovery-channels}")
+    @Value("${app.notification.recovery-channels:EMAIL}")
     private List<String> recoveryChannels;
 
 
