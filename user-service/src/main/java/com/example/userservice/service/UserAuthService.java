@@ -3,6 +3,7 @@ package com.example.userservice.service;
 import com.example.commonexecptionhandler.exception.BusinessContextException;
 import com.example.commonexecptionhandler.exception.ResourceAlreadyExistsException;
 import com.example.commonexecptionhandler.exception.ResourceNotFoundException;
+import com.example.commonexecptionhandler.util.CryptoUtil;
 import com.example.userservice.config.KafkaTopicConfig;
 import com.example.userservice.dto.*;
 import com.example.userservice.event.SendOtpEvent;
@@ -42,7 +43,8 @@ public class UserAuthService
     private List<String> loginChannels;
     @Value("${app.notification.recovery-channels:EMAIL}")
     private List<String> recoveryChannels;
-
+    @Value("${app.security.payload-encryption-key}")
+    private String payloadEncryptionKey;
 
     public MessageResponse sendOtp(EmailOtpRequest otpRequest)
     {
@@ -56,11 +58,14 @@ public class UserAuthService
 
         Optional<User> user = userRepository.findByEmail(email);
         String linkedEmail = (user.isPresent()) ? user.get().getEmail() : email;
+
+        String encryptedOtp = CryptoUtil.encrypt(otp,payloadEncryptionKey);
+
         SendOtpEvent event = SendOtpEvent.builder()
                 .eventId(UUID.randomUUID().toString())
                 .recipient(email)
                 .emailRecipient(linkedEmail)
-                .otp(otp)
+                .otp(encryptedOtp)
                 .channel(loginChannels)
                 .ttlMinutes(5)
                 .timestamp(Instant.now())

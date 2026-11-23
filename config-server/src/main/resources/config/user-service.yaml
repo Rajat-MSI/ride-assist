@@ -33,6 +33,7 @@ app:
     refresh-token-expiration-ms: 604800000    # 7 days
   security:
     otp-salt: ${OTP_SALT}
+    payload-encryption-key: ${PAYLOAD_ENCRYPTION_KEY}
   notification:
     login-channels: EMAIL
     recovery-channels: EMAIL

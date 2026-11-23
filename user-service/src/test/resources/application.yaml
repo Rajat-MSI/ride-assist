@@ -1,0 +1,34 @@
+spring:
+  application:
+    name: user-service-test
+  mongodb:
+    uri: mongodb://localhost:27018
+    database: test_user_db
+  data:
+    redis:
+      host: localhost
+      port: 6379
+  kafka:
+    bootstrap-servers: localhost:9092
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+  cloud:
+    config:
+      enabled: false
+
+app:
+  jwt:
+    secret: RideAssistSecretKeyForTestingJwtTokenGenerationAndValidation2026!
+    access-token-expiration-ms: 1800000
+    refresh-token-expiration-ms: 604800000
+  security:
+    otp-salt: test_otp_salt_secret
+    payload-encryption-key: RideAssistSecretKey2026AES256GCM!
+  notification:
+    login-channels: EMAIL
+    recovery-channels: EMAIL
+
+eureka:
+  client:
+    enabled: false

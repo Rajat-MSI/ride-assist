@@ -1,0 +1,34 @@
+spring:
+  application:
+    name: notification-service-test
+  mongodb:
+    uri: mongodb://localhost:27018
+    database: test_notifications_db
+  kafka:
+    bootstrap-servers: localhost:9092
+    consumer:
+      group-id: test-notification-group
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.ErrorHandlingDeserializer
+      properties:
+        spring.deserializer.value.delegate.class: org.springframework.kafka.support.serializer.JsonDeserializer
+        spring.json.use.type.headers: false
+        spring.json.value.default.type: com.example.notificationservice.event.SendOtpEvent
+        spring.json.trusted.packages: "*"
+  mail:
+    host: smtp.gmail.com
+    port: 587
+    username: test@gmail.com
+    password: testpassword
+  cloud:
+    config:
+      enabled: false
+
+app:
+  security:
+    payload-encryption-key: RideAssistSecretKey2026AES256GCM!
+
+eureka:
+  client:
+    enabled: false

@@ -10,3 +10,9 @@ arc-docs/
 RideAssist_Auth_Architecture_and_Plan.pdf
 docs/
 *.pdf
+
+# Test case files
+login_tests.csv
+login_tests.xlsx
+login_test.csv
+login_test.xlsx
