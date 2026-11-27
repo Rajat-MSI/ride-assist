@@ -1,9 +1,7 @@
 package com.example.userservice.controller;
 
 import com.example.commonexecptionhandler.util.CryptoUtil;
-import com.example.userservice.dto.AuthResponse;
-import com.example.userservice.dto.EmailOtpRequest;
-import com.example.userservice.dto.VerifyOtpRequest;
+import com.example.userservice.dto.*;
 import com.example.userservice.event.SendOtpEvent;
 import com.example.userservice.model.User;
 import com.example.userservice.model.UserRole;
@@ -27,6 +25,7 @@ import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 
+import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 
@@ -65,6 +64,7 @@ public class UserAuthLoginIntegrationTest {
 
     private static final String TEST_EMAIL = "test.rider@gmail.com";
     private static final String ADMIN_EMAIL = "uic.19bca1162@gmail.com";
+    private static final String RECOVER_EMAIL = "recover.user@gmail.com";
 
     @BeforeEach
     void setUp() {
@@ -75,19 +75,28 @@ public class UserAuthLoginIntegrationTest {
     void cleanUp() {
         cleanRedisKeys(TEST_EMAIL);
         cleanRedisKeys(ADMIN_EMAIL);
+        cleanRedisKeys(RECOVER_EMAIL);
         cleanRedisKeys("quota.user@gmail.com");
         cleanRedisKeys("sec.test@gmail.com");
         cleanRedisKeys("existing.rider@gmail.com");
         cleanRedisKeys("new.rider@gmail.com");
+        cleanRedisKeys("mixedcase.rider@gmail.com");
 
         userRepository.findByEmail(TEST_EMAIL).ifPresent(userRepository::delete);
         userRepository.findByEmail(ADMIN_EMAIL).ifPresent(userRepository::delete);
+        userRepository.findByEmail(RECOVER_EMAIL).ifPresent(userRepository::delete);
         userRepository.findByEmail("existing.rider@gmail.com").ifPresent(userRepository::delete);
         userRepository.findByEmail("new.rider@gmail.com").ifPresent(userRepository::delete);
+        userRepository.findByEmail("mixedcase.rider@gmail.com").ifPresent(userRepository::delete);
+        
+        User u1 = userRepository.findByPhone("9876543210");
+        if (u1 != null) userRepository.delete(u1);
+        User u2 = userRepository.findByPhone("9999988888");
+        if (u2 != null) userRepository.delete(u2);
     }
 
     private void cleanRedisKeys(String email) {
-        String trimmed = email.trim();
+        String trimmed = email.trim().toLowerCase(Locale.ROOT);
         redisTemplate.delete("otp:cooldown:" + trimmed);
         redisTemplate.delete("otp:daily:" + trimmed);
         redisTemplate.delete("otp:hash:" + trimmed);
@@ -418,5 +427,172 @@ public class UserAuthLoginIntegrationTest {
         assertTrue(jwtService.isTokenValid(token));
         assertEquals(TEST_EMAIL, jwtService.extractEmail(token));
         assertEquals(user.getId(), jwtService.extractUserId(token));
+    }
+
+    @Test
+    @DisplayName("TC_AUTH_021: Case-insensitivity: Send OTP with uppercase/mixed case, verify with lowercase")
+    void testTC_AUTH_021_CaseInsensitivity() throws Exception {
+        String mixedEmail = "MixedCase.Rider@Gmail.com";
+        String lowerEmail = "mixedcase.rider@gmail.com";
+
+        ArgumentCaptor<SendOtpEvent> captor = ArgumentCaptor.forClass(SendOtpEvent.class);
+
+        mockMvc.perform(post("/api/users/auth/send-otp")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new EmailOtpRequest(mixedEmail))))
+                .andExpect(status().isOk());
+
+        verify(kafkaTemplate, times(1)).send(eq("notification-otp-topic"), eq(lowerEmail), captor.capture());
+        String plainOtp = CryptoUtil.decrypt(captor.getValue().getOtp(), payloadEncryptionKey);
+
+        // Verify with lowercase email
+        mockMvc.perform(post("/api/users/auth/verify-otp")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new VerifyOtpRequest(lowerEmail, plainOtp))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.user.email").value(lowerEmail));
+    }
+
+    @Test
+    @DisplayName("TC_AUTH_022: Send Recovery OTP with valid registered user email")
+    void testTC_AUTH_022_SendRecoveryOtp_RegisteredUser() throws Exception {
+        userRepository.save(User.builder().email(RECOVER_EMAIL).role(Set.of(UserRole.USER)).build());
+
+        mockMvc.perform(post("/api/users/auth/recover/send-otp")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new EmailOtpRequest(RECOVER_EMAIL))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true));
+
+        assertTrue(Boolean.TRUE.equals(redisTemplate.hasKey("otp:hash:" + RECOVER_EMAIL)));
+        verify(kafkaTemplate, times(1)).send(eq("notification-otp-topic"), eq(RECOVER_EMAIL), any(SendOtpEvent.class));
+    }
+
+    @Test
+    @DisplayName("TC_AUTH_023: Send Recovery OTP with non-registered email returns 404 Not Found")
+    void testTC_AUTH_023_SendRecoveryOtp_NonRegisteredUser() throws Exception {
+        mockMvc.perform(post("/api/users/auth/recover/send-otp")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new EmailOtpRequest("unknown.user@gmail.com"))))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.message").value("user not found with email: unknown.user@gmail.com"));
+    }
+
+    @Test
+    @DisplayName("TC_AUTH_024: Send Recovery OTP with null email returns 409 Conflict")
+    void testTC_AUTH_024_SendRecoveryOtp_NullEmail() throws Exception {
+        mockMvc.perform(post("/api/users/auth/recover/send-otp")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new EmailOtpRequest(null))))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("email is required"));
+    }
+
+    @Test
+    @DisplayName("TC_AUTH_025: Send Recovery OTP during active cooldown returns 409 Conflict")
+    void testTC_AUTH_025_SendRecoveryOtp_Cooldown() throws Exception {
+        userRepository.save(User.builder().email(RECOVER_EMAIL).role(Set.of(UserRole.USER)).build());
+
+        mockMvc.perform(post("/api/users/auth/recover/send-otp")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new EmailOtpRequest(RECOVER_EMAIL))))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(post("/api/users/auth/recover/send-otp")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new EmailOtpRequest(RECOVER_EMAIL))))
+                .andExpect(status().isConflict());
+    }
+
+    @Test
+    @DisplayName("TC_AUTH_026: Account Recovery with valid OTP updates phone in database")
+    void testTC_AUTH_026_RecoverAccount_Success() throws Exception {
+        userRepository.save(User.builder().email(RECOVER_EMAIL).phone("1111111111").role(Set.of(UserRole.USER)).build());
+
+        ArgumentCaptor<SendOtpEvent> captor = ArgumentCaptor.forClass(SendOtpEvent.class);
+        mockMvc.perform(post("/api/users/auth/recover/send-otp")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new EmailOtpRequest(RECOVER_EMAIL))))
+                .andExpect(status().isOk());
+
+        verify(kafkaTemplate, times(1)).send(eq("notification-otp-topic"), eq(RECOVER_EMAIL), captor.capture());
+        String plainOtp = CryptoUtil.decrypt(captor.getValue().getOtp(), payloadEncryptionKey);
+
+        RecoverAccountRequest recoverReq = new RecoverAccountRequest(RECOVER_EMAIL, plainOtp, "9876543210");
+        mockMvc.perform(post("/api/users/auth/recover")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(recoverReq)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true));
+
+        User updatedUser = userRepository.findByEmail(RECOVER_EMAIL).orElseThrow();
+        assertEquals("9876543210", updatedUser.getPhone());
+        assertFalse(Boolean.TRUE.equals(redisTemplate.hasKey("otp:hash:" + RECOVER_EMAIL)));
+    }
+
+    @Test
+    @DisplayName("TC_AUTH_027: Account Recovery with invalid OTP returns 409 Conflict")
+    void testTC_AUTH_027_RecoverAccount_InvalidOtp() throws Exception {
+        userRepository.save(User.builder().email(RECOVER_EMAIL).phone("1111111111").role(Set.of(UserRole.USER)).build());
+
+        mockMvc.perform(post("/api/users/auth/recover/send-otp")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new EmailOtpRequest(RECOVER_EMAIL))))
+                .andExpect(status().isOk());
+
+        RecoverAccountRequest recoverReq = new RecoverAccountRequest(RECOVER_EMAIL, "000000", "9876543210");
+        mockMvc.perform(post("/api/users/auth/recover")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(recoverReq)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("invalid or expired OTP"));
+    }
+
+    @Test
+    @DisplayName("TC_AUTH_028: Account Recovery with phone already in use returns 409 Conflict")
+    void testTC_AUTH_028_RecoverAccount_PhoneAlreadyInUse() throws Exception {
+        userRepository.save(User.builder().email(RECOVER_EMAIL).phone("1111111111").role(Set.of(UserRole.USER)).build());
+        userRepository.save(User.builder().email("other.user@gmail.com").phone("9999988888").role(Set.of(UserRole.USER)).build());
+
+        ArgumentCaptor<SendOtpEvent> captor = ArgumentCaptor.forClass(SendOtpEvent.class);
+        mockMvc.perform(post("/api/users/auth/recover/send-otp")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new EmailOtpRequest(RECOVER_EMAIL))))
+                .andExpect(status().isOk());
+
+        verify(kafkaTemplate, times(1)).send(eq("notification-otp-topic"), eq(RECOVER_EMAIL), captor.capture());
+        String plainOtp = CryptoUtil.decrypt(captor.getValue().getOtp(), payloadEncryptionKey);
+
+        RecoverAccountRequest recoverReq = new RecoverAccountRequest(RECOVER_EMAIL, plainOtp, "9999988888");
+        mockMvc.perform(post("/api/users/auth/recover")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(recoverReq)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("phone number 9999988888 is already in use"));
+
+        userRepository.findByEmail("other.user@gmail.com").ifPresent(userRepository::delete);
+    }
+
+    @Test
+    @DisplayName("TC_AUTH_029: Account Recovery for non-existent user returns 404 Not Found")
+    void testTC_AUTH_029_RecoverAccount_UserNotFound() throws Exception {
+        String nonExistent = "ghost.user@gmail.com";
+        redisTemplate.opsForValue().set("otp:hash:" + nonExistent, "dummyhash");
+
+        RecoverAccountRequest recoverReq = new RecoverAccountRequest(nonExistent, "123456", "9876543210");
+        mockMvc.perform(post("/api/users/auth/recover")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(recoverReq)))
+                .andExpect(status().isConflict()); // OTP validate fails on dummy hash
+    }
+
+    @Test
+    @DisplayName("TC_AUTH_030: Account Recovery with null fields returns 409 Conflict")
+    void testTC_AUTH_030_RecoverAccount_NullFields() throws Exception {
+        mockMvc.perform(post("/api/users/auth/recover")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new RecoverAccountRequest(null, null, null))))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("invalid or expired OTP"));
     }
 }

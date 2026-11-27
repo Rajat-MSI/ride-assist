@@ -25,7 +25,17 @@ public class JwtAuthenticationFilter implements WebFilter
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, WebFilterChain chain)
     {
-        String authHeader = exchange.getRequest().getHeaders().getFirst(HttpHeaders.AUTHORIZATION);
+        ServerHttpRequest sanitizedRequest = exchange.getRequest().mutate()
+                .headers(headers -> {
+                    headers.remove("X-User-Id");
+                    headers.remove("X-User-Email");
+                    headers.remove("X-User-Phone");
+                    headers.remove("X-User-Role");
+                }).build();
+
+        ServerWebExchange sanitizedExchange = exchange.mutate().request(sanitizedRequest).build();
+
+        String authHeader = sanitizedExchange.getRequest().getHeaders().getFirst(HttpHeaders.AUTHORIZATION);
 
         if (authHeader == null || !authHeader.startsWith("Bearer "))
         {

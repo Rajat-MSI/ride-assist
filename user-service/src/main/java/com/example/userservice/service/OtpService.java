@@ -12,6 +12,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.time.Duration;
+import java.util.Locale;
 
 @Slf4j
 @Service
@@ -41,7 +42,7 @@ public class OtpService
 
     public String generateOtp(String target)
     {
-        String normalizedTarget = target.trim();
+        String normalizedTarget = target.trim().toLowerCase(Locale.ROOT);
         String cooldownKey = "otp:cooldown:" + normalizedTarget;
         String dailyKey = "otp:daily:" + normalizedTarget;
         String hashKey = "otp:hash:" + normalizedTarget;
@@ -92,7 +93,7 @@ public class OtpService
             return false;
         }
 
-        String normalizedTarget = target.trim();
+        String normalizedTarget = target.trim().toLowerCase(Locale.ROOT);
         String hashKey = "otp:hash:" + normalizedTarget;
         String attemptsKey = "otp:attempts:" + normalizedTarget;
 
@@ -104,6 +105,11 @@ public class OtpService
 
 //        automatically increment the failure counter by +1
         Long attempts = redisTemplate.opsForValue().increment(attemptsKey);
+        if (attempts != null && attempts == 1)
+        {
+            redisTemplate.expire(attemptsKey, OTP_TTL);
+        }
+
 //        if attacker tries more than specified limit then destroy both keys
         if(attempts != null && attempts > MAX_FAILED_ATTEMPTS)
         {
@@ -114,8 +120,14 @@ public class OtpService
 
 //        it hashes user entered otp
         String computedHash = hashOtp(normalizedTarget, otp.trim());
-//        if stored hash equals user entered otp has then give access and delete other keys
-        if(storedHash.equals(computedHash))
+
+//        constant-time comparison to prevent timing attacks
+        boolean matches = MessageDigest.isEqual(
+                storedHash.getBytes(StandardCharsets.UTF_8),
+                computedHash.getBytes(StandardCharsets.UTF_8)
+        );
+
+        if(matches)
         {
             redisTemplate.delete(hashKey);
             redisTemplate.delete(attemptsKey);

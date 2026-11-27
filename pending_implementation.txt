@@ -1,0 +1,61 @@
+# PENDING IMPLEMENTATIONS FOR USER-SERVICE
+
+================================================================================
+Step 1: MongoDB Schema Hardening & Auditing
+================================================================================
+Goal: Ensure data integrity, prevent duplicate records at the database level, and enable automatic timestamps.
+1. Bike.java:
+   - Add `@CompoundIndex(name = "user_brand_model_idx", def = "{'user': 1, 'brand': 1, 'model': 1}", unique = true)`.
+2. User.java:
+   - Change `@LastModifiedBy` on `updatedAt` to `@LastModifiedDate`.
+3. UserServiceApplication.java:
+   - Add `@EnableMongoAuditing`.
+4. BikeRepository.java:
+   - Clean up parameter names from `phone` to `user` (`findByUser(String user)`, `countBikesByUser(String user)`).
+
+================================================================================
+Step 2: User Profile APIs & IDOR Elimination
+================================================================================
+Goal: Enable users to retrieve and update their own profile safely without exposing other users' data.
+1. UserService.java:
+   - Add `getMyProfile(String email)` returning the logged-in user's UserResponse.
+   - Refactor `updateUser(String email, UserRequest request)` to look up by authenticated `email` and update `firstname` and `lastname`.
+2. UserController.java:
+   - Add `GET /api/users/me` with `@RequestHeader("X-User-Email") String loggedInEmail`.
+   - Add `PUT /api/users/me` with `@RequestHeader("X-User-Email") String loggedInEmail` and `@RequestBody UserRequest request`.
+   - Restrict `GET /api/users/{email}` and `GET /api/users` to ADMIN role only.
+
+================================================================================
+Step 3: Refresh Token & Token Lifecycle
+================================================================================
+Goal: Allow clients to refresh their access token without re-verifying OTP every 15 minutes, plus logout support.
+1. JwtService.java:
+   - Add method `validateRefreshToken(String token)`.
+2. UserAuthService.java:
+   - Add `refreshToken(RefreshTokenRequest request)`: validates refresh token, extracts user ID/email, fetches user from DB, and issues a new access token.
+   - Add `logout(LogoutRequest request)` to invalidate/blacklist tokens in Redis.
+3. UserController.java:
+   - Expose `POST /api/users/auth/refresh`.
+   - Expose `POST /api/users/auth/logout`.
+
+================================================================================
+Step 4: Request Validation (spring-boot-starter-validation)
+================================================================================
+Goal: Reject malformed inputs (invalid emails, non-6-digit OTPs, empty fields) with HTTP 400 before hitting DB/services.
+1. pom.xml:
+   - Add `spring-boot-starter-validation`.
+2. DTOs:
+   - Add `@NotBlank`, `@Email`, `@Pattern(regexp = "^[0-9]{6}$")` annotations to EmailOtpRequest, VerifyOtpRequest, BikeRequest, RecoverAccountRequest.
+3. UserController.java:
+   - Add `@Valid` on all `@RequestBody` parameters.
+
+================================================================================
+Step 5: Automated Integration Test Suite for Bike & Profile APIs
+================================================================================
+Goal: Guarantee 100% test coverage for Bike ownership and User profile APIs.
+1. Create BikeIntegrationTest.java in user-service/src/test/:
+   - Fetching user's bikes (User A sees only their bikes).
+   - Adding a bike and hitting the 3-bike limit.
+   - Duplicate bike prevention check.
+   - Searching bike by brand and model (case-insensitive).
+   - Deleting bike and verifying User A cannot delete User B's bike (cross-user deletion prevention).

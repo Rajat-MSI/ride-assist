@@ -23,61 +23,67 @@ public class BikeService
     @Autowired
     private UserRepository userRepository;
 
-    public List<BikeRequest> fetchBike(String email)
+    public List<BikeRequest> fetchBike(String loggedInEmail)
     {
+        String email = loggedInEmail.trim().toLowerCase();
         return bikeRepository.findByUser(email)
                 .stream()
                 .map(bike -> modelMapper.map(bike, BikeRequest.class))
                 .toList();
     }
 
-    public Bike saveBike(BikeRequest bikeRequest)
+    public Bike saveBike(String loggedInEmail, BikeRequest bikeRequest)
     {
-        bikeRequest.setModel(bikeRequest.getModel().toLowerCase());
-        bikeRequest.setBrand(bikeRequest.getBrand().toLowerCase());
-        bikeRequest.setUser(bikeRequest.getUser());
+        String email = loggedInEmail.trim().toLowerCase();
+        String brand = bikeRequest.getBrand().trim().toLowerCase();
+        String model = bikeRequest.getModel().trim().toLowerCase();
 
-        if(!userRepository.existsByEmail(bikeRequest.getUser()))
+        if(!userRepository.existsByEmail(email))
         {
             throw new BusinessContextException("user does not exists");
         }
-        if(bikeRepository.existsByBrandAndModelIgnoreCaseAndUser(bikeRequest.getBrand(),bikeRequest.getModel(),
-                bikeRequest.getUser()))
+        if(bikeRepository.existsByBrandAndModelIgnoreCaseAndUser(brand, model, email))
         {
             throw new ResourceAlreadyExistsException("bike already registered for this user");
         }
-        if(bikeRepository.countBikesByUser(bikeRequest.getUser()) > 3)
+        if(bikeRepository.countBikesByUser(email) >= 3)
         {
-            throw new BusinessContextException("You cannot have more models added than specified limit ");
+            throw new BusinessContextException("you cannot have more models added than specified limit ");
         }
-        var bike = modelMapper.map(bikeRequest, Bike.class);
+        Bike bike = Bike.builder()
+                .brand(brand)
+                .model(model)
+                .user(email)
+                .build();
         return bikeRepository.save(bike);
     }
 
-    public Bike getUserBike(String brand, String model, String email)
+    public Bike getUserBike(String email, String brand, String model)
     {
-        if (!bikeRepository.existsByBrandAndModelIgnoreCaseAndUser(brand,model, email))
+        String normalizedEmail = email.trim().toLowerCase();
+        String normalizedBrand = brand.trim().toLowerCase();
+        String normalizedModel = model.trim().toLowerCase();
+
+        if (!bikeRepository.existsByBrandAndModelIgnoreCaseAndUser(normalizedBrand, normalizedModel, normalizedEmail))
         {
             throw new ResourceNotFoundException(
                     "bike", "model", model);
         }
-        return bikeRepository.findByModelAndUser(model.toLowerCase(), email);
+        return bikeRepository.findByBrandAndModelAndUser(normalizedBrand, normalizedModel, normalizedEmail);
     }
 
-    public void deleteBike(BikeRequest bikeRequest)
+    public void deleteBike(String loggedInEmail, BikeRequest bikeRequest)
     {
-        bikeRequest.setModel(bikeRequest.getModel().toLowerCase());
-        if(!userRepository.existsByEmail(bikeRequest.getUser()))
-        {
-            throw new BusinessContextException("user does not exists");
-        }
-        if(!bikeRepository.existsByBrandAndModelIgnoreCaseAndUser(bikeRequest.getBrand(),
-                bikeRequest.getModel(), bikeRequest.getUser()))
+        String email = loggedInEmail.trim().toLowerCase();
+        String brand = bikeRequest.getBrand().trim().toLowerCase();
+        String model = bikeRequest.getModel().trim().toLowerCase();
+
+        if(!bikeRepository.existsByBrandAndModelIgnoreCaseAndUser(brand, model, email))
         {
             throw new ResourceNotFoundException(
-                    "bike", "model", bikeRequest.getModel());
+                    "bike", "model", model);
         }
-        Bike bike = bikeRepository.findByBrandAndModelAndUser(bikeRequest.getBrand(), bikeRequest.getModel(), bikeRequest.getUser());
+        Bike bike = bikeRepository.findByBrandAndModelAndUser(brand, model, email);
         bikeRepository.delete(bike);
     }
 }

@@ -19,6 +19,7 @@ import org.springframework.stereotype.Service;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -48,11 +49,13 @@ public class UserAuthService
 
     public MessageResponse sendOtp(EmailOtpRequest otpRequest)
     {
-        String email = otpRequest.getEmail();
-        if(email == null || email.isEmpty())
+        String rawEmail = otpRequest != null ? otpRequest.getEmail() : null;
+        if(rawEmail == null || rawEmail.trim().isEmpty())
         {
             throw new BusinessContextException("email is required");
         }
+        String email = rawEmail.trim().toLowerCase(Locale.ROOT);
+
 //        generate and store salted has of otp in redis for 5m
         String otp = otpService.generateOtp(email);
 
@@ -78,8 +81,16 @@ public class UserAuthService
 
     public AuthResponse verifyOtp(VerifyOtpRequest otpRequest)
     {
-        String email = otpRequest.getEmail();
-        String otp = otpRequest.getOtp();
+        String rawEmail = otpRequest != null ? otpRequest.getEmail() : null;
+        String rawOtp = otpRequest != null ? otpRequest.getOtp() : null;
+
+        if (rawEmail == null || rawEmail.trim().isEmpty() || rawOtp == null)
+        {
+            throw new BusinessContextException("invalid or expired OTP");
+        }
+
+        String email = rawEmail.trim().toLowerCase(Locale.ROOT);
+        String otp = rawOtp.trim();
 
         boolean isValid = otpService.validateOtp(email, otp);
         if(!isValid)
@@ -133,20 +144,23 @@ public class UserAuthService
 
     public MessageResponse sendRecoveryOtp(EmailOtpRequest otpRequest)
     {
-        String email = otpRequest.getEmail();
-        if(email == null || email.isEmpty())
+        String rawEmail = otpRequest != null ? otpRequest.getEmail() : null;
+        if(rawEmail == null || rawEmail.trim().isEmpty())
         {
             throw new BusinessContextException("email is required");
         }
+        String email = rawEmail.trim().toLowerCase(Locale.ROOT);
 
         userRepository.findByEmail(email).orElseThrow(() -> new ResourceNotFoundException("user", "email", email));
 //        generate and store salted hash otp in Redis
         String otp = otpService.generateOtp(email);
+        String encryptedOtp = CryptoUtil.encrypt(otp, payloadEncryptionKey);
 
         SendOtpEvent event = SendOtpEvent.builder()
                 .eventId(UUID.randomUUID().toString())
                 .recipient(email)
-                .otp(otp)
+                .emailRecipient(email)
+                .otp(encryptedOtp)
                 .channel(recoveryChannels)
                 .ttlMinutes(5)
                 .timestamp(Instant.now())
@@ -159,9 +173,17 @@ public class UserAuthService
 
     public void recoverAccount(RecoverAccountRequest accountRequest)
     {
-        String email = accountRequest.getEmail();
-        String otp = accountRequest.getOtp();
-        String newPhone = accountRequest.getNewPhone();
+        String rawEmail = accountRequest != null ? accountRequest.getEmail() : null;
+        String rawOtp = accountRequest != null ? accountRequest.getOtp() : null;
+        String newPhone = accountRequest != null ? accountRequest.getNewPhone() : null;
+
+        if (rawEmail == null || rawEmail.trim().isEmpty() || rawOtp == null)
+        {
+            throw new BusinessContextException("invalid or expired OTP");
+        }
+
+        String email = rawEmail.trim().toLowerCase(Locale.ROOT);
+        String otp = rawOtp.trim();
 
         boolean isValid = otpService.validateOtp(email, otp);
         if (!isValid)

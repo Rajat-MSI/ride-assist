@@ -37,6 +37,12 @@ spring:
         metadata-fields-to-filter:
           - brand
           - model
+    chat:
+      memory:
+        repository:
+          mongo:
+            create-indices: true
+            ttl: 30d
   mongodb:
     uri: mongodb://localhost:27018/rider_db
 
@@ -63,3 +69,7 @@ logging:
 
 app:
   docs-dir: ${DOCS_DIR:ai-service/src/main/resources/docs}
+  services:
+    user-services:
+      url: lb://user-service
+

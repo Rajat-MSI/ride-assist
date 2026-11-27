@@ -27,7 +27,7 @@ public class UserController
     // Auth APIs
     // ==========================================
 
-    // Step 1: Send OTP to phone (unified trigger for both new user registration and existing user login)
+    // Step 1: Send OTP to phone/email (unified trigger for both new user registration and existing user login)
     @PostMapping("/auth/send-otp")
     public ResponseEntity<?> sendPhoneOtp(@RequestBody EmailOtpRequest otpRequest)
     {
@@ -35,25 +35,26 @@ public class UserController
     }
 
     // Step 2: Verify OTP and authenticate
-    // - New User: Auto-registers in Keycloak + MongoDB, assigns RIDER role, returns JWT (isNewUser = true)
-    // - Existing User: Validates OTP, authenticates against Keycloak, returns JWT (isNewUser = false)
+    // - New User: Auto-registers, assigns USER role, returns JWT (isNewUser = true)
+    // - Existing User: Validates OTP, returns JWT (isNewUser = false)
     @PostMapping("/auth/verify-otp")
     public ResponseEntity<?> verifyOtp(@RequestBody VerifyOtpRequest otpRequest)
     {
         return ResponseEntity.ok(userAuthService.verifyOtp(otpRequest));
     }
 
-    // Account Recovery Step 1: Send OTP to registered recovery email (used if phone number is lost/misplaced)
+    // Account Recovery Step 1: Send OTP to registered recovery email
     @PostMapping("/auth/recover/send-otp")
     public ResponseEntity<?> sendRecoveryOtp(@RequestBody EmailOtpRequest otpRequest)
     {
         return ResponseEntity.ok(userAuthService.sendRecoveryOtp(otpRequest));
     }
 
-    // Account Recovery Step 2: Verify email OTP and update phone number in Keycloak & MongoDB, returns fresh JWT
+    // Account Recovery Step 2: Verify email OTP and update phone number in MongoDB
     @PostMapping("/auth/recover")
     public ResponseEntity<?> recoverAccount(@RequestBody RecoverAccountRequest accountRequest)
     {
+        userAuthService.recoverAccount(accountRequest);
         return ResponseEntity.ok(new MessageResponse("account recovered, please login with your new number",true));
     }
 
@@ -76,28 +77,30 @@ public class UserController
     // ==========================================
     // Bike APIs
     // ==========================================
-    @GetMapping("/bikes/{email}")
-    public ResponseEntity<List<BikeRequest>> fetchBike(@PathVariable String email)
+    @GetMapping("/bikes")
+    public ResponseEntity<List<BikeRequest>> fetchBike(@RequestHeader("X-User-Email") String loggedInEmail)
     {
-        return ResponseEntity.ok(bikeService.fetchBike(email));
+        return ResponseEntity.ok(bikeService.fetchBike(loggedInEmail));
     }
 
     @PostMapping("/bikes")
-    public ResponseEntity<Bike> saveBike(@RequestBody BikeRequest bikeRequest)
+    public ResponseEntity<Bike> saveBike(@RequestHeader("X-User-Email") String loggedInEmail,
+                                         @RequestBody BikeRequest bikeRequest)
     {
-        return ResponseEntity.ok(bikeService.saveBike(bikeRequest));
+        return ResponseEntity.ok(bikeService.saveBike(loggedInEmail,bikeRequest));
     }
 
-    @GetMapping("/bikes")
-    public ResponseEntity<Bike> getUserBike(@RequestParam String brand, @RequestParam String model, @RequestParam String email)
+    @GetMapping("/bikes/search")
+    public ResponseEntity<Bike> getUserBike(@RequestHeader("X-User-Email") String loggedInEmail,
+            @RequestParam String brand, @RequestParam String model)
     {
-        return ResponseEntity.ok(bikeService.getUserBike(brand, model, email));
+        return ResponseEntity.ok(bikeService.getUserBike(loggedInEmail, brand, model));
     }
 
     @DeleteMapping("/bikes")
-    public ResponseEntity<MessageResponse> deleteBike(@RequestBody BikeRequest bikeRequest)
+    public ResponseEntity<MessageResponse> deleteBike(@RequestHeader("X-User-Email") String loggedInEmail, @RequestBody BikeRequest bikeRequest)
     {
-        bikeService.deleteBike(bikeRequest);
+        bikeService.deleteBike(loggedInEmail, bikeRequest);
         return new ResponseEntity<>(new MessageResponse("bike model has been deleted", true), HttpStatus.OK);
     }
 }
