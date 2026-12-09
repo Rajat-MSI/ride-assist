@@ -1,4 +1,3 @@
-Keep your thinking to 1-2 short sentences, then output immediately.
 Rewrite the rider's question into 1 to 6 plain-text English search lines for the {brand} {model} owner's manual (or output NO_RAG if greeting/small talk/off-topic/jailbreak).
 Rules:
 - Translate non-English questions to English.

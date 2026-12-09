@@ -7,6 +7,7 @@ import org.springframework.ai.chat.client.advisor.MessageChatMemoryAdvisor;
 import org.springframework.ai.chat.client.advisor.SimpleLoggerAdvisor;
 import org.springframework.ai.chat.memory.ChatMemory;
 import org.springframework.ai.chat.memory.ChatMemoryRepository;
+import org.springframework.ai.chat.memory.MessageWindowChatMemory;
 import org.springframework.ai.chat.prompt.PromptTemplate;
 import org.springframework.ai.ollama.api.OllamaChatOptions;
 import org.springframework.ai.transformer.splitter.TokenTextSplitter;
@@ -54,6 +55,18 @@ public class ModelConfig
     public ChatMemoryRepository orderedChatMemoryRepository(MongoTemplate mongoTemplate)
     {
         return new OrderedMongoChatMemoryRepository(mongoTemplate);
+    }
+
+    @Bean
+    @Primary
+    public ChatMemory chatMemory(
+            ChatMemoryRepository chatMemoryRepository,
+            @Value("${app.chat.memory.max-messages:5}") int maxMessages)
+    {
+        return MessageWindowChatMemory.builder()
+                .chatMemoryRepository(chatMemoryRepository)
+                .maxMessages(Math.max(1, maxMessages))
+                .build();
     }
 
     @Bean
@@ -137,11 +150,12 @@ public class ModelConfig
     }
 
     @Bean
-    public TokenTextSplitter tokenTextSplitter()
+    public TokenTextSplitter tokenTextSplitter(
+            @Value("${app.ingestion.chunk-size:500}") int chunkSize)
     {
         return TokenTextSplitter.builder()
-                .withChunkSize(1000)
-                .withMinChunkSizeChars(200)
+                .withChunkSize(chunkSize)
+                .withMinChunkSizeChars(150)
                 .withMinChunkLengthToEmbed(5)
                 .withMaxNumChunks(10000)
                 .withKeepSeparator(true)

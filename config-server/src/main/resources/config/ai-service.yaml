@@ -76,6 +76,11 @@ logging:
 
 app:
   docs-dir: ${DOCS_DIR:ai-service/src/main/resources/docs}
+  chat:
+    memory:
+      max-messages: ${CHAT_MEMORY_MAX_MESSAGES:5}
+  ingestion:
+    chunk-size: ${INGESTION_CHUNK_SIZE:500}
   ollama:
     num-ctx: ${OLLAMA_NUM_CTX:3072}
     max-tokens: ${OLLAMA_MAX_TOKENS:4096}
