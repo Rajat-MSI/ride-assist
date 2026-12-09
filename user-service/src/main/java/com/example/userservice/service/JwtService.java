@@ -38,7 +38,12 @@ public class JwtService
 
         Map<String, Object> claims = new HashMap<>();
         claims.put("email", user.getEmail());
-        claims.put("roles", roles);
+        if(user.getPhone() != null)
+        {
+            claims.put("phone",user.getPhone());
+        }
+        claims.put("roles",roles);
+        claims.put("token_type","ACCESS");
 
         Date now = new Date();
         Date expiry = new Date(now.getTime() + accessTokenExpirationMs);
@@ -58,6 +63,7 @@ public class JwtService
         Date expiry = new Date(now.getTime() + refreshTokenExpirationMs);
 
         return Jwts.builder()
+                .claim("token_type","REFRESH")
                 .subject(user.getId())
                 .issuedAt(now)
                 .expiration(expiry)
@@ -89,7 +95,26 @@ public class JwtService
         try
         {
             Claims claims = extractAllClaims(token);
-            return claims.getExpiration().after(new Date());
+            Date expiration = claims.getExpiration();
+            return expiration != null && expiration.after(new Date());
+        }
+        catch (Exception e)
+        {
+            return false;
+        }
+    }
+
+    public boolean isRefreshTokenValid(String token)
+    {
+        try
+        {
+            Claims claims = extractAllClaims(token);
+            String tokenType = claims.get("token_type", String.class);
+            Date expiration = claims.getExpiration();
+            String subject = claims.getSubject();
+            return "REFRESH".equals(tokenType)
+                    && expiration != null && expiration.after(new Date())
+                    && subject != null && !subject.isBlank();
         }
         catch (Exception e)
         {

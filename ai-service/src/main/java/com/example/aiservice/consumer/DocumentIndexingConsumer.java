@@ -7,15 +7,20 @@ import com.example.aiservice.event.DocumentExtractedEvent;
 import com.example.aiservice.service.DocService;
 import com.example.aiservice.service.FileManagementService;
 import com.example.aiservice.service.IngestionService;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import com.mongodb.client.result.DeleteResult;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.document.Document;
 import org.springframework.ai.transformer.splitter.TokenTextSplitter;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.data.mongodb.core.query.Criteria;
+import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.io.File;
 import java.nio.file.Files;
@@ -40,7 +45,12 @@ public class DocumentIndexingConsumer
     @Autowired
     private TokenTextSplitter tSplitter;
     @Autowired
-    private ObjectMapper objectMapper;
+    private JsonMapper jsonMapper;
+    @Autowired(required = false)
+    private MongoTemplate mongoTemplate;
+
+    @Value("${spring.ai.vectorstore.mongodb.collection-name:manuals_db}")
+    private String vectorCollectionName = "manuals_db";
 
     @KafkaListener(topics = KafkaTopicConfig.DOCUMENT_EXTRACTED_TOPIC, groupId = "ai-service-group")
     public void consumeDocumentExtracted(DocumentExtractedEvent event)
@@ -83,14 +93,25 @@ public class DocumentIndexingConsumer
 
             // Enrich chunks with metadata
             String timestamp = Instant.now().toString();
-            int chunkIndex = 0;
             for (Document chunk : chunks)
             {
                 chunk.getMetadata().put("brand", event.brand());
                 chunk.getMetadata().put("model", event.model());
-                chunk.getMetadata().put("source", sourcePath.getFileName().toString());
-                chunk.getMetadata().putIfAbsent("page-number", ++chunkIndex);
+                chunk.getMetadata().put("source", event.originalName());
                 chunk.getMetadata().put("timestamp", timestamp);
+            }
+
+            // Deduplicate prior vector chunks for this source file before re-indexing
+            if (mongoTemplate != null && event.originalName() != null && !event.originalName().isBlank())
+            {
+                DeleteResult deleteResult = mongoTemplate.remove(
+                        Query.query(Criteria.where("metadata.source").is(event.originalName())),
+                        vectorCollectionName);
+                if (deleteResult.getDeletedCount() > 0)
+                {
+                    log.info("Deleted [{}] existing vector chunks for [{}] prior to re-indexing",
+                            deleteResult.getDeletedCount(), event.originalName());
+                }
             }
 
             // Micro-batched vector embedding into MongoDB Atlas VectorStore
@@ -110,7 +131,10 @@ public class DocumentIndexingConsumer
             log.error("Error occurred while indexing document [{}] (docId: [{}]): {}",
                     event.originalName(), event.docId(), e.getMessage());
             Path failedPath = fmService.moveToFailed(sourcePath);
-            doc.setFilePath(failedPath.toString());
+            if (failedPath != null)
+            {
+                doc.setFilePath(failedPath.toString());
+            }
             doc.setDocStatus(DocStatus.FAILED);
             docService.save(doc);
         }
@@ -132,7 +156,7 @@ public class DocumentIndexingConsumer
         }
     }
 
-    private List<Document> readExtractedDocuments(File payloadFile) throws Exception
+    private List<Document> readExtractedDocuments(File payloadFile)
     {
         List<Document> documents = new ArrayList<>();
         if (!payloadFile.exists())
@@ -140,16 +164,16 @@ public class DocumentIndexingConsumer
             return documents;
         }
 
-        JsonNode root = objectMapper.readTree(payloadFile);
+        JsonNode root = jsonMapper.readTree(payloadFile);
         if (root.isArray())
         {
             for (JsonNode node : root)
             {
-                String text = node.has("text") ? node.get("text").asText() : "";
-                Map<String, Object> metadata = node.has("metadata")
-                        ? objectMapper.convertValue(node.get("metadata"), new TypeReference<Map<String, Object>>() {})
+                String text = node.hasNonNull("text") ? node.get("text").asString("") : "";
+                Map<String, Object> metadata = node.hasNonNull("metadata")
+                        ? jsonMapper.convertValue(node.get("metadata"), new TypeReference<Map<String, Object>>() {})
                         : new HashMap<>();
-                String id = node.hasNonNull("id") ? node.get("id").asText() : null;
+                String id = node.hasNonNull("id") ? node.get("id").asString() : null;
                 documents.add(id != null ? new Document(id, text, metadata) : new Document(text, metadata));
             }
         }

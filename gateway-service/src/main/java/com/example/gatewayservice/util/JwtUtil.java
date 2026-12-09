@@ -11,6 +11,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 import java.util.Date;
 import java.util.List;
+import java.util.Objects;
 
 @Component
 public class JwtUtil
@@ -53,9 +54,13 @@ public class JwtUtil
         Object roleObject = claims.get("roles");
         if (roleObject instanceof List<?> list)
         {
-            return list.stream().map(Object::toString).toList();
+            return list.stream()
+                    .filter(Objects::nonNull)
+                    .map(Object::toString)
+                    .filter(r -> !r.isBlank())
+                    .toList();
         }
-        return List.of("USER");
+        return Collections.emptyList();
     }
 
     public boolean isTokenValid(String token)
@@ -63,7 +68,15 @@ public class JwtUtil
         try
         {
             Claims claims = extractAllClaims(token);
-            return claims.getExpiration().after(new Date());
+            String tokenType = claims.get("token_type",String.class);
+            Date expiration = claims.getExpiration();
+            Object roles = claims.get("roles");
+
+            boolean hasValidType = "ACCESS".equals(tokenType);
+            boolean notExpired = expiration != null && expiration.after(new Date());
+            boolean hasRoles = roles instanceof List<?> list && list.stream().anyMatch(Objects::nonNull);
+
+            return hasValidType && notExpired && hasRoles;
         }
         catch (Exception e)
         {

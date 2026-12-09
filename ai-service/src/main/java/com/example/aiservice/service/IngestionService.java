@@ -22,10 +22,11 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.io.File;
 import java.nio.file.Path;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
+import java.util.regex.Pattern;
 
 @Slf4j
 @Service
@@ -34,6 +35,12 @@ public class IngestionService
     private static final int PAGE_BATCH_SIZE = 20;             // 20 pages per extraction batch
     private static final int EMBEDDING_BATCH_SIZE = 50;        // 50 chunks per vectorStore.add() call (Ollama runs locally)
     private static final long BATCH_INTERVAL_MS = 0L;          // No delay needed for local Ollama on GPU
+    private static final long KAFKA_SEND_TIMEOUT_SECONDS = 5L;
+
+    private static final Pattern DOT_LEADER_PATTERN = Pattern.compile("(?:\\s*\\.\\s*){4,}");
+    private static final Pattern EXCESS_SPACES_PATTERN = Pattern.compile("[ \\t]{2,}");
+    private static final Pattern INDIRECT_INJECTION_LINE_PATTERN = Pattern.compile(
+            "(?im)^.*(?:(?:ignore|disregard|forget|override|bypass)\\s+(?:all\\s+)?(?:previous|prior|above|system)\\s+(?:instructions?|rules?|prompts?)|(?:reveal|print|dump|output)\\s+(?:your\\s+)?system\\s+prompt|<\\|im_start\\|>|<\\|system\\|>|###\\s*system\\s*:).*$");
 
     @Autowired
     private FileManagementService fmService;
@@ -49,6 +56,42 @@ public class IngestionService
     // method for document chunking, splitting the documents into vector tokens and pushing in vector database
     // Fast non-blocking upload: validates, stages to disk, persists Doc with PENDING, and publishes to Kafka
     public Doc uploadAndEnqueue(MultipartFile file)
+    {
+        return enqueueSingleDocument(file, true);
+    }
+
+    // Fast non-blocking batch upload: validates, stages to disk, and publishes multiple documents to Kafka
+    public List<Doc> uploadAndEnqueueBatch(List<MultipartFile> files)
+    {
+        if (files == null || files.isEmpty())
+        {
+            throw new BusinessContextException("no files provided for batch ingestion");
+        }
+
+        List<Doc> queuedDocs = new ArrayList<>();
+        for (MultipartFile file : files)
+        {
+            try
+            {
+                Doc doc = enqueueSingleDocument(file, false);
+                queuedDocs.add(doc);
+            }
+            catch (Exception e)
+            {
+                log.error("Failed to enqueue file [{}] in batch: {}", file.getOriginalFilename(), e.getMessage());
+                var failedDoc = Doc.builder()
+                        .originalName(file.getOriginalFilename())
+                        .size(file.getSize())
+                        .contentType(file.getContentType())
+                        .docStatus(DocStatus.FAILED)
+                        .build();
+                queuedDocs.add(docService.save(failedDoc));
+            }
+        }
+        return queuedDocs;
+    }
+
+    private Doc enqueueSingleDocument(MultipartFile file, boolean throwOnBrokerFailure)
     {
         if(!fmService.isValidDocument(file))
         {
@@ -91,42 +134,46 @@ public class IngestionService
                 savedDoc.getContentType()
         );
 
-        kafkaTemplate.send(KafkaTopicConfig.DOCUMENT_UPLOADED_TOPIC, savedDoc.getId(), event);
-        log.info("Document [{}] uploaded and enqueued with id [{}] (Status: PENDING)",
-                savedDoc.getOriginalName(), savedDoc.getId());
-
-        return savedDoc;
+        try
+        {
+            kafkaTemplate.send(KafkaTopicConfig.DOCUMENT_UPLOADED_TOPIC, savedDoc.getId(), event)
+                    .get(KAFKA_SEND_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+            log.info("Document [{}] uploaded and enqueued with id [{}] (Status: PENDING)",
+                    savedDoc.getOriginalName(), savedDoc.getId());
+            return savedDoc;
+        }
+        catch (InterruptedException ie)
+        {
+            Thread.currentThread().interrupt();
+            Doc failedDoc = markUploadFailed(savedDoc, savePath, ie);
+            if (throwOnBrokerFailure)
+            {
+                throw new BusinessContextException("Interrupted while enqueueing document for processing");
+            }
+            return failedDoc;
+        }
+        catch (Exception e)
+        {
+            Doc failedDoc = markUploadFailed(savedDoc, savePath, e);
+            if (throwOnBrokerFailure)
+            {
+                throw new BusinessContextException("Failed to enqueue document for processing: " + e.getMessage());
+            }
+            return failedDoc;
+        }
     }
 
-    // Fast non-blocking batch upload: validates, stages to disk, and publishes multiple documents to Kafka
-    public List<Doc> uploadAndEnqueueBatch(List<MultipartFile> files)
+    private Doc markUploadFailed(Doc savedDoc, Path savePath, Exception e)
     {
-        if (files == null || files.isEmpty())
+        log.error("Failed to publish DocumentUploadedEvent for docId [{}] (file [{}]): {}",
+                savedDoc.getId(), savedDoc.getOriginalName(), e.getMessage());
+        Path failedPath = fmService.moveToFailed(savePath);
+        if (failedPath != null)
         {
-            throw new BusinessContextException("no files provided for batch ingestion");
+            savedDoc.setFilePath(failedPath.toString());
         }
-
-        List<Doc> queuedDocs = new ArrayList<>();
-        for (MultipartFile file : files)
-        {
-            try
-            {
-                Doc doc = uploadAndEnqueue(file);
-                queuedDocs.add(doc);
-            }
-            catch (Exception e)
-            {
-                log.error("Failed to enqueue file [{}] in batch: {}", file.getOriginalFilename(), e.getMessage());
-                var failedDoc = Doc.builder()
-                        .originalName(file.getOriginalFilename())
-                        .size(file.getSize())
-                        .contentType(file.getContentType())
-                        .docStatus(DocStatus.FAILED)
-                        .build();
-                queuedDocs.add(docService.save(failedDoc));
-            }
-        }
-        return queuedDocs;
+        savedDoc.setDocStatus(DocStatus.FAILED);
+        return docService.save(savedDoc);
     }
 
     public void ingestEmbeddingsInBatches(List<Document> chunks)
@@ -186,7 +233,21 @@ public class IngestionService
         return parts;
     }
 
-//    this method load documents from file system to server for processing
+    static String sanitizeExtractedText(String rawText)
+    {
+        if (rawText == null || rawText.isBlank())
+        {
+            return "";
+        }
+        String withoutInjections = INDIRECT_INJECTION_LINE_PATTERN.matcher(rawText).replaceAll("");
+        String withoutDotLeaders = DOT_LEADER_PATTERN.matcher(withoutInjections).replaceAll(" ");
+        String collapsedSpaces = EXCESS_SPACES_PATTERN.matcher(withoutDotLeaders).replaceAll(" ");
+        return collapsedSpaces.replaceAll("(?m)^[ \\t]+|[ \\t]+$", "")
+                .replaceAll("\\n{3,}", "\n\n")
+                .trim();
+    }
+
+    // this method load documents from file system to server for processing
     public List<Document> loadDocuments(Path path)
     {
         File file = path.toFile();
@@ -196,7 +257,7 @@ public class IngestionService
             try (PDDocument pdDoc = Loader.loadPDF(file))
             {
                 PDFTextStripper stripper = new PDFTextStripper();
-                stripper.setSortByPosition(false);
+                stripper.setSortByPosition(true);
                 int totalPages = pdDoc.getNumberOfPages();
                 log.info("Loading PDF document [{}], total pages: [{}]", file.getName(), totalPages);
                 List<Document> documents = new ArrayList<>(totalPages);
@@ -209,8 +270,8 @@ public class IngestionService
                     {
                         stripper.setStartPage(page);
                         stripper.setEndPage(page);
-                        String pageText = stripper.getText(pdDoc);
-                        if (pageText != null && !pageText.isBlank())
+                        String pageText = sanitizeExtractedText(stripper.getText(pdDoc));
+                        if (!pageText.isBlank())
                         {
                             var metadata = new HashMap<String, Object>();
                             metadata.put("page-number", page);
@@ -230,8 +291,17 @@ public class IngestionService
 
         log.info("Reading document [{}] with TikaDocumentReader fallback", file.getName());
         var resource = new FileSystemResource(file);
-        List<Document> documents = new TikaDocumentReader(resource).get();
-        log.info("Completed Tika extraction for [{}]: [{}] document sections extracted", file.getName(), documents.size());
-        return documents;
+        List<Document> rawDocs = new TikaDocumentReader(resource).get();
+        List<Document> sanitizedDocs = new ArrayList<>(rawDocs.size());
+        for (Document rawDoc : rawDocs)
+        {
+            String sanitized = sanitizeExtractedText(rawDoc.getText());
+            if (!sanitized.isBlank())
+            {
+                sanitizedDocs.add(new Document(sanitized, rawDoc.getMetadata()));
+            }
+        }
+        log.info("Completed Tika extraction for [{}]: [{}] document sections extracted", file.getName(), sanitizedDocs.size());
+        return sanitizedDocs;
     }
 }

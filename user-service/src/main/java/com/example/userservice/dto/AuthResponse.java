@@ -1,5 +1,6 @@
 package com.example.userservice.dto;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -16,6 +17,7 @@ public class AuthResponse
     private Integer expiresIn;
     private Integer refreshExpiresIn;
     private String tokenType;
+    @JsonProperty("isNewUser")
     private boolean isNewUser;
     private UserResponse user;
 }

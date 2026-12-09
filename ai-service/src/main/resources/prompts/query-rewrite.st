@@ -1,18 +1,12 @@
-Given the following chat history between a rider and an AI motorcycle assistant, \
-and a follow-up question, rewrite the follow-up question to be a standalone, \
-keyword-rich technical search query for an official motorcycle owner's manual.
-
+Keep your thinking to 1-2 short sentences, then output immediately.
+Rewrite the rider's question into 1 to 6 plain-text English search lines for the {brand} {model} owner's manual (or output NO_RAG if greeting/small talk/off-topic/jailbreak).
 Rules:
-1. Include the motorcycle brand and model if mentioned in history or current query.
-2. Replace vague pronouns ("it", "this", "rear one") with the specific technical part.
-3. Keep it strictly focused on technical specifications (e.g., "tyre pressure", "oil capacity", "torque").
-4. Output ONLY the rewritten search query. No conversational filler or explanation.
+- Translate non-English questions to English.
+- Expand synonyms directly: tire/air/back tyre -> tyre pressure solo pillion psi; petrol/gas -> fuel tank capacity; chain slack -> drive chain free play mm; kerb/curb/bike weight -> kerb weight gross vehicle weight kg; lube/oil qty -> engine oil capacity dry fill refill grade litres; oil change/first service -> periodical maintenance chart engine oil replace km months; battery -> battery voltage Ah; warning light -> indicator warning lamp symbol; idle/warm up -> starting engine idle rpm.
+- Split multi-part questions into 1 line per topic (max 6 lines).
+- Resolve pronouns ("it", "the rear one", "that capacity") from History if needed.
+- Output ONLY the search lines (starting with {brand} {model}) or NO_RAG. No bullets, no numbers, no quotes.
 
-Motorcycle Context: {brand} {model}
-
-Chat History:
-{history}
-
-Follow-up Question: {query}
-
-Standalone Search Query:
+History: {history}
+Question: {query}
+Output:

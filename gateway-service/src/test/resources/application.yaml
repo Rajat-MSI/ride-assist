@@ -15,3 +15,5 @@ eureka:
 app:
   jwt:
     secret: RideAssistSecretKeyForTestingJwtTokenGenerationAndValidation2026!
+  security:
+    internal-gateway-secret: RideAssistInternalGatewaySecret2026!

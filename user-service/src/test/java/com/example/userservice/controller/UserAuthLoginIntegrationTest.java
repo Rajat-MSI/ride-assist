@@ -1,12 +1,18 @@
 package com.example.userservice.controller;
 
+import com.example.commonexecptionhandler.exception.BusinessContextException;
 import com.example.commonexecptionhandler.util.CryptoUtil;
 import com.example.userservice.dto.*;
 import com.example.userservice.event.SendOtpEvent;
+import com.example.userservice.model.Bike;
+import com.example.userservice.model.OtpPurpose;
 import com.example.userservice.model.User;
 import com.example.userservice.model.UserRole;
+import com.example.userservice.repository.BikeRepository;
 import com.example.userservice.repository.UserRepository;
+import com.example.userservice.service.BikeService;
 import com.example.userservice.service.JwtService;
+import com.example.userservice.service.UserService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -16,6 +22,7 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.MediaType;
 import org.springframework.kafka.core.KafkaTemplate;
@@ -25,14 +32,20 @@ import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 
+import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -52,6 +65,18 @@ public class UserAuthLoginIntegrationTest {
 
     @Autowired
     private UserRepository userRepository;
+
+    @Autowired
+    private BikeRepository bikeRepository;
+
+    @Autowired
+    private BikeService bikeService;
+
+    @Autowired
+    private UserService userService;
+
+    @Autowired
+    private MongoTemplate mongoTemplate;
 
     @Autowired
     private JwtService jwtService;
@@ -81,14 +106,18 @@ public class UserAuthLoginIntegrationTest {
         cleanRedisKeys("existing.rider@gmail.com");
         cleanRedisKeys("new.rider@gmail.com");
         cleanRedisKeys("mixedcase.rider@gmail.com");
+        cleanRedisKeys("kafka.fail@gmail.com");
 
+        bikeRepository.deleteAll();
         userRepository.findByEmail(TEST_EMAIL).ifPresent(userRepository::delete);
         userRepository.findByEmail(ADMIN_EMAIL).ifPresent(userRepository::delete);
         userRepository.findByEmail(RECOVER_EMAIL).ifPresent(userRepository::delete);
         userRepository.findByEmail("existing.rider@gmail.com").ifPresent(userRepository::delete);
         userRepository.findByEmail("new.rider@gmail.com").ifPresent(userRepository::delete);
         userRepository.findByEmail("mixedcase.rider@gmail.com").ifPresent(userRepository::delete);
-        
+        userRepository.findByEmail("kafka.fail@gmail.com").ifPresent(userRepository::delete);
+        userRepository.findByEmail("other.user@gmail.com").ifPresent(userRepository::delete);
+
         User u1 = userRepository.findByPhone("9876543210");
         if (u1 != null) userRepository.delete(u1);
         User u2 = userRepository.findByPhone("9999988888");
@@ -97,10 +126,13 @@ public class UserAuthLoginIntegrationTest {
 
     private void cleanRedisKeys(String email) {
         String trimmed = email.trim().toLowerCase(Locale.ROOT);
-        redisTemplate.delete("otp:cooldown:" + trimmed);
-        redisTemplate.delete("otp:daily:" + trimmed);
-        redisTemplate.delete("otp:hash:" + trimmed);
-        redisTemplate.delete("otp:attempts:" + trimmed);
+        for (OtpPurpose purpose : OtpPurpose.values()) {
+            String prefix = purpose.getKeyPrefix();
+            redisTemplate.delete("otp:cooldown:" + prefix + ":" + trimmed);
+            redisTemplate.delete("otp:daily:" + prefix + ":" + trimmed);
+            redisTemplate.delete("otp:hash:" + prefix + ":" + trimmed);
+            redisTemplate.delete("otp:attempts:" + prefix + ":" + trimmed);
+        }
     }
 
     @Test
@@ -117,8 +149,8 @@ public class UserAuthLoginIntegrationTest {
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.message").value("OTP sent successfully to " + TEST_EMAIL));
 
-        assertTrue(Boolean.TRUE.equals(redisTemplate.hasKey("otp:hash:" + TEST_EMAIL)));
-        assertTrue(Boolean.TRUE.equals(redisTemplate.hasKey("otp:cooldown:" + TEST_EMAIL)));
+        assertTrue(Boolean.TRUE.equals(redisTemplate.hasKey("otp:hash:login:" + TEST_EMAIL)));
+        assertTrue(Boolean.TRUE.equals(redisTemplate.hasKey("otp:cooldown:login:" + TEST_EMAIL)));
         verify(kafkaTemplate, times(1)).send(eq("notification-otp-topic"), eq(TEST_EMAIL), any(SendOtpEvent.class));
     }
 
@@ -133,7 +165,7 @@ public class UserAuthLoginIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true));
 
-        assertTrue(Boolean.TRUE.equals(redisTemplate.hasKey("otp:hash:" + TEST_EMAIL)));
+        assertTrue(Boolean.TRUE.equals(redisTemplate.hasKey("otp:hash:login:" + TEST_EMAIL)));
         verify(kafkaTemplate, times(1)).send(eq("notification-otp-topic"), eq(TEST_EMAIL), any(SendOtpEvent.class));
     }
 
@@ -148,7 +180,7 @@ public class UserAuthLoginIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true));
 
-        assertTrue(Boolean.TRUE.equals(redisTemplate.hasKey("otp:hash:" + TEST_EMAIL)));
+        assertTrue(Boolean.TRUE.equals(redisTemplate.hasKey("otp:hash:login:" + TEST_EMAIL)));
     }
 
     @Test
@@ -199,7 +231,7 @@ public class UserAuthLoginIntegrationTest {
     @DisplayName("TC_AUTH_007: Exceed daily OTP quota (> 10 OTPs in 24 hours)")
     void testTC_AUTH_007_SendOtp_ExceedDailyQuota() throws Exception {
         String email = "quota.user@gmail.com";
-        redisTemplate.opsForValue().set("otp:daily:" + email, "10");
+        redisTemplate.opsForValue().set("otp:daily:login:" + email, "10");
 
         EmailOtpRequest request = new EmailOtpRequest(email);
 
@@ -208,6 +240,9 @@ public class UserAuthLoginIntegrationTest {
                         .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.message").value("daily OTP quota exceeded, try again tomorrow"));
+
+        // Rejected request must not hold a leftover cooldown lock
+        assertFalse(Boolean.TRUE.equals(redisTemplate.hasKey("otp:cooldown:login:" + email)));
     }
 
     @Test
@@ -251,16 +286,19 @@ public class UserAuthLoginIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(verifyRequest)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.newUser").value(true))
+                .andExpect(jsonPath("$.isNewUser").value(true))
                 .andExpect(jsonPath("$.accessToken").isNotEmpty())
                 .andExpect(jsonPath("$.user.email").value(email))
                 .andReturn();
 
         AuthResponse authResponse = objectMapper.readValue(result.getResponse().getContentAsString(), AuthResponse.class);
+        assertTrue(authResponse.isNewUser());
         assertTrue(jwtService.isTokenValid(authResponse.getAccessToken()));
         Optional<User> createdUser = userRepository.findByEmail(email);
         assertTrue(createdUser.isPresent());
         assertTrue(createdUser.get().getRole().contains(UserRole.USER));
+        assertNotNull(createdUser.get().getCreatedAt());
+        assertNotNull(createdUser.get().getUpdatedAt());
     }
 
     @Test
@@ -306,7 +344,7 @@ public class UserAuthLoginIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(new VerifyOtpRequest(email, plainOtp))))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.newUser").value(false))
+                .andExpect(jsonPath("$.isNewUser").value(false))
                 .andExpect(jsonPath("$.user.firstName").value("John"));
     }
 
@@ -324,8 +362,8 @@ public class UserAuthLoginIntegrationTest {
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.message").value("invalid or expired OTP"));
 
-        assertEquals("1", redisTemplate.opsForValue().get("otp:attempts:" + TEST_EMAIL));
-        assertTrue(Boolean.TRUE.equals(redisTemplate.hasKey("otp:hash:" + TEST_EMAIL)));
+        assertEquals("1", redisTemplate.opsForValue().get("otp:attempts:login:" + TEST_EMAIL));
+        assertTrue(Boolean.TRUE.equals(redisTemplate.hasKey("otp:hash:login:" + TEST_EMAIL)));
     }
 
     @Test
@@ -350,8 +388,8 @@ public class UserAuthLoginIntegrationTest {
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.message").value("too many incorrect attempts, please request a new OTP"));
 
-        assertFalse(Boolean.TRUE.equals(redisTemplate.hasKey("otp:hash:" + TEST_EMAIL)));
-        assertFalse(Boolean.TRUE.equals(redisTemplate.hasKey("otp:attempts:" + TEST_EMAIL)));
+        assertFalse(Boolean.TRUE.equals(redisTemplate.hasKey("otp:hash:login:" + TEST_EMAIL)));
+        assertFalse(Boolean.TRUE.equals(redisTemplate.hasKey("otp:attempts:login:" + TEST_EMAIL)));
     }
 
     @Test
@@ -389,6 +427,9 @@ public class UserAuthLoginIntegrationTest {
                         .content(objectMapper.writeValueAsString(new VerifyOtpRequest(TEST_EMAIL, ""))))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.message").value("invalid or expired OTP"));
+
+        // Blank OTP must not consume a failed attempt
+        assertNull(redisTemplate.opsForValue().get("otp:attempts:login:" + TEST_EMAIL));
     }
 
     @Test
@@ -464,7 +505,7 @@ public class UserAuthLoginIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true));
 
-        assertTrue(Boolean.TRUE.equals(redisTemplate.hasKey("otp:hash:" + RECOVER_EMAIL)));
+        assertTrue(Boolean.TRUE.equals(redisTemplate.hasKey("otp:hash:recover:" + RECOVER_EMAIL)));
         verify(kafkaTemplate, times(1)).send(eq("notification-otp-topic"), eq(RECOVER_EMAIL), any(SendOtpEvent.class));
     }
 
@@ -527,7 +568,7 @@ public class UserAuthLoginIntegrationTest {
 
         User updatedUser = userRepository.findByEmail(RECOVER_EMAIL).orElseThrow();
         assertEquals("9876543210", updatedUser.getPhone());
-        assertFalse(Boolean.TRUE.equals(redisTemplate.hasKey("otp:hash:" + RECOVER_EMAIL)));
+        assertFalse(Boolean.TRUE.equals(redisTemplate.hasKey("otp:hash:recover:" + RECOVER_EMAIL)));
     }
 
     @Test
@@ -549,7 +590,7 @@ public class UserAuthLoginIntegrationTest {
     }
 
     @Test
-    @DisplayName("TC_AUTH_028: Account Recovery with phone already in use returns 409 Conflict")
+    @DisplayName("TC_AUTH_028: Account Recovery with phone already in use returns 409 Conflict and preserves valid OTP")
     void testTC_AUTH_028_RecoverAccount_PhoneAlreadyInUse() throws Exception {
         userRepository.save(User.builder().email(RECOVER_EMAIL).phone("1111111111").role(Set.of(UserRole.USER)).build());
         userRepository.save(User.builder().email("other.user@gmail.com").phone("9999988888").role(Set.of(UserRole.USER)).build());
@@ -570,20 +611,34 @@ public class UserAuthLoginIntegrationTest {
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.message").value("phone number 9999988888 is already in use"));
 
+        // Valid OTP must NOT have been burned
+        assertTrue(Boolean.TRUE.equals(redisTemplate.hasKey("otp:hash:recover:" + RECOVER_EMAIL)));
+
+        // Retrying with a free phone number using the same OTP succeeds
+        RecoverAccountRequest retryReq = new RecoverAccountRequest(RECOVER_EMAIL, plainOtp, "9876543210");
+        mockMvc.perform(post("/api/users/auth/recover")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(retryReq)))
+                .andExpect(status().isOk());
+
         userRepository.findByEmail("other.user@gmail.com").ifPresent(userRepository::delete);
     }
 
     @Test
-    @DisplayName("TC_AUTH_029: Account Recovery for non-existent user returns 404 Not Found")
+    @DisplayName("TC_AUTH_029: Account Recovery for non-existent user returns 404 Not Found without burning OTP")
     void testTC_AUTH_029_RecoverAccount_UserNotFound() throws Exception {
         String nonExistent = "ghost.user@gmail.com";
-        redisTemplate.opsForValue().set("otp:hash:" + nonExistent, "dummyhash");
+        redisTemplate.opsForValue().set("otp:hash:recover:" + nonExistent, "dummyhash");
 
         RecoverAccountRequest recoverReq = new RecoverAccountRequest(nonExistent, "123456", "9876543210");
         mockMvc.perform(post("/api/users/auth/recover")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(recoverReq)))
-                .andExpect(status().isConflict()); // OTP validate fails on dummy hash
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.message").value("user not found with email: " + nonExistent));
+
+        assertTrue(Boolean.TRUE.equals(redisTemplate.hasKey("otp:hash:recover:" + nonExistent)));
+        redisTemplate.delete("otp:hash:recover:" + nonExistent);
     }
 
     @Test
@@ -594,5 +649,239 @@ public class UserAuthLoginIntegrationTest {
                         .content(objectMapper.writeValueAsString(new RecoverAccountRequest(null, null, null))))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.message").value("invalid or expired OTP"));
+    }
+
+    @Test
+    @DisplayName("TC_AUTH_031: Refresh token issues new ACCESS and REFRESH tokens with expected claims")
+    void testTC_AUTH_031_RefreshToken_Success() throws Exception {
+        User user = userRepository.save(User.builder()
+                .email(TEST_EMAIL)
+                .phone("9876543210")
+                .role(Set.of(UserRole.USER))
+                .build());
+        String refreshToken = jwtService.generateRefreshToken(user);
+        assertTrue(jwtService.isRefreshTokenValid(refreshToken));
+
+        MvcResult result = mockMvc.perform(post("/api/users/auth/refresh")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new RefreshTokenRequest(refreshToken))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.accessToken").isNotEmpty())
+                .andExpect(jsonPath("$.refreshToken").isNotEmpty())
+                .andExpect(jsonPath("$.tokenType").value("Bearer"))
+                .andExpect(jsonPath("$.isNewUser").value(false))
+                .andExpect(jsonPath("$.user.email").value(TEST_EMAIL))
+                .andReturn();
+
+        AuthResponse authResponse = objectMapper.readValue(result.getResponse().getContentAsString(), AuthResponse.class);
+        assertFalse(authResponse.isNewUser());
+        var claims = jwtService.extractAllClaims(authResponse.getAccessToken());
+        assertEquals("ACCESS", claims.get("token_type", String.class));
+        assertEquals(TEST_EMAIL, claims.get("email", String.class));
+        assertEquals("9876543210", claims.get("phone", String.class));
+        assertEquals("REFRESH", jwtService.extractAllClaims(authResponse.getRefreshToken()).get("token_type", String.class));
+    }
+
+    @Test
+    @DisplayName("TC_AUTH_032: Refresh endpoint rejects an ACCESS token")
+    void testTC_AUTH_032_RefreshToken_RejectsAccessToken() throws Exception {
+        User user = userRepository.save(User.builder()
+                .email(TEST_EMAIL)
+                .role(Set.of(UserRole.USER))
+                .build());
+        String accessToken = jwtService.generateAccessToken(user);
+        assertFalse(jwtService.isRefreshTokenValid(accessToken));
+
+        mockMvc.perform(post("/api/users/auth/refresh")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new RefreshTokenRequest(accessToken))))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("invalid or expired refresh token"));
+    }
+
+    @Test
+    @DisplayName("TC_AUTH_033: Refresh endpoint rejects blank or invalid refresh token")
+    void testTC_AUTH_033_RefreshToken_BlankOrInvalid() throws Exception {
+        mockMvc.perform(post("/api/users/auth/refresh")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new RefreshTokenRequest("   "))))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("refresh token is required"));
+
+        mockMvc.perform(post("/api/users/auth/refresh")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new RefreshTokenRequest("not.a.jwt"))))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("invalid or expired refresh token"));
+    }
+
+    @Test
+    @DisplayName("TC_AUTH_034: Account Recovery validates newPhone format and blank values")
+    void testTC_AUTH_034_RecoverAccount_InvalidPhone() throws Exception {
+        userRepository.save(User.builder().email(RECOVER_EMAIL).phone("1111111111").role(Set.of(UserRole.USER)).build());
+
+        mockMvc.perform(post("/api/users/auth/recover")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new RecoverAccountRequest(RECOVER_EMAIL, "123456", "   "))))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("newPhone is required"));
+
+        mockMvc.perform(post("/api/users/auth/recover")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new RecoverAccountRequest(RECOVER_EMAIL, "123456", "abc-123"))))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("invalid phone number format"));
+    }
+
+    @Test
+    @DisplayName("TC_AUTH_035: Correct OTP succeeds after 2 wrong attempts and blank OTPs do not increment counter")
+    void testTC_AUTH_035_VerifyOtp_NoOffByOneAfterWrongAttempts() throws Exception {
+        ArgumentCaptor<SendOtpEvent> captor = ArgumentCaptor.forClass(SendOtpEvent.class);
+
+        mockMvc.perform(post("/api/users/auth/send-otp")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new EmailOtpRequest(TEST_EMAIL))))
+                .andExpect(status().isOk());
+
+        verify(kafkaTemplate, times(1)).send(eq("notification-otp-topic"), eq(TEST_EMAIL), captor.capture());
+        String plainOtp = CryptoUtil.decrypt(captor.getValue().getOtp(), payloadEncryptionKey);
+
+        // 2 wrong attempts + 1 blank attempt
+        for (int i = 1; i <= 2; i++) {
+            mockMvc.perform(post("/api/users/auth/verify-otp")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(new VerifyOtpRequest(TEST_EMAIL, "00000" + i))))
+                    .andExpect(status().isConflict());
+        }
+        mockMvc.perform(post("/api/users/auth/verify-otp")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new VerifyOtpRequest(TEST_EMAIL, "   "))))
+                .andExpect(status().isConflict());
+
+        assertEquals("2", redisTemplate.opsForValue().get("otp:attempts:login:" + TEST_EMAIL));
+
+        // 3rd real attempt with correct OTP must succeed
+        mockMvc.perform(post("/api/users/auth/verify-otp")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new VerifyOtpRequest(TEST_EMAIL, plainOtp))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.accessToken").isNotEmpty());
+    }
+
+    @Test
+    @DisplayName("TC_AUTH_036: Daily quota TTL is set atomically and Kafka failure rolls back Redis OTP state")
+    void testTC_AUTH_036_DailyQuotaTtlAndKafkaRollback() throws Exception {
+        mockMvc.perform(post("/api/users/auth/send-otp")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new EmailOtpRequest(TEST_EMAIL))))
+                .andExpect(status().isOk());
+
+        Long dailyTtl = redisTemplate.getExpire("otp:daily:login:" + TEST_EMAIL);
+        assertNotNull(dailyTtl);
+        assertTrue(dailyTtl > 0, "otp:daily:login key must have positive TTL");
+
+        String failEmail = "kafka.fail@gmail.com";
+        when(kafkaTemplate.send(anyString(), eq(failEmail), any()))
+                .thenReturn(CompletableFuture.failedFuture(new RuntimeException("Broker unavailable")));
+
+        mockMvc.perform(post("/api/users/auth/send-otp")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new EmailOtpRequest(failEmail))))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("failed to send OTP notification, please try again"));
+
+        assertFalse(Boolean.TRUE.equals(redisTemplate.hasKey("otp:hash:login:" + failEmail)));
+        assertFalse(Boolean.TRUE.equals(redisTemplate.hasKey("otp:cooldown:login:" + failEmail)));
+        assertFalse(Boolean.TRUE.equals(redisTemplate.hasKey("otp:daily:login:" + failEmail)));
+    }
+
+    @Test
+    @DisplayName("TC_AUTH_037: Bike case-insensitive lookup/delete, null guards, Mongo indexes, UserService & admin header guard")
+    void testTC_AUTH_037_BikeCaseMismatchAndUserServiceAndAdminGuard() throws Exception {
+        userRepository.save(User.builder().email(TEST_EMAIL).role(Set.of(UserRole.USER)).build());
+        // Insert legacy mixed-case Bike document directly
+        bikeRepository.save(Bike.builder().brand("Honda").model("CB350").user(TEST_EMAIL).build());
+
+        Bike found = bikeService.getUserBike("  " + TEST_EMAIL.toUpperCase(Locale.ROOT), "honda", "cb350");
+        assertNotNull(found);
+        assertEquals("CB350", found.getModel());
+
+        assertThrows(BusinessContextException.class, () -> bikeService.saveBike(TEST_EMAIL, new BikeRequest(" ", "Model")));
+        assertThrows(BusinessContextException.class, () -> bikeService.fetchBike("   "));
+
+        bikeService.deleteBike(TEST_EMAIL, new BikeRequest("HONDA", "cb350"));
+        assertTrue(bikeRepository.findByUser(TEST_EMAIL).isEmpty());
+
+        boolean hasCompoundIdx = mongoTemplate.indexOps(Bike.class).getIndexInfo().stream()
+                .anyMatch(idx -> "user_brand_model_idx".equals(idx.getName()) && idx.isUnique());
+        assertTrue(hasCompoundIdx, "Bike collection must have unique user_brand_model_idx index");
+
+        // UserService email normalization + updateUser
+        UserResponse fetched = userService.getUser("  " + TEST_EMAIL.toUpperCase(Locale.ROOT) + " ");
+        assertEquals(TEST_EMAIL, fetched.getEmail());
+
+        mockMvc.perform(put("/api/users/profile")
+                        .header("X-User-Email", TEST_EMAIL)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(UserRequest.builder().firstname("Rajat").lastname("Kumar").build())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.firstName").value("Rajat"));
+
+        // Direct admin endpoints require X-User-Role: ROLE_ADMIN
+        mockMvc.perform(get("/api/users"))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/users").header("X-User-Role", "ROLE_ADMIN"))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    @DisplayName("TC_AUTH_038: Login OTP and Recovery OTP use isolated Redis namespaces and cannot be redeemed cross-flow")
+    void testTC_AUTH_038_OtpPurposeNamespaceIsolation() throws Exception {
+        userRepository.save(User.builder().email(RECOVER_EMAIL).phone("1111111111").role(Set.of(UserRole.USER)).build());
+
+        // Request login OTP first, then recovery OTP immediately — cooldowns must be independent
+        mockMvc.perform(post("/api/users/auth/send-otp")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new EmailOtpRequest(RECOVER_EMAIL))))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(post("/api/users/auth/recover/send-otp")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new EmailOtpRequest(RECOVER_EMAIL))))
+                .andExpect(status().isOk());
+
+        ArgumentCaptor<SendOtpEvent> captor = ArgumentCaptor.forClass(SendOtpEvent.class);
+        verify(kafkaTemplate, times(2)).send(eq("notification-otp-topic"), eq(RECOVER_EMAIL), captor.capture());
+        List<SendOtpEvent> events = captor.getAllValues();
+        String loginOtp = CryptoUtil.decrypt(events.get(0).getOtp(), payloadEncryptionKey);
+        String recoveryOtp = CryptoUtil.decrypt(events.get(1).getOtp(), payloadEncryptionKey);
+
+        // Login OTP must NOT work on /auth/recover
+        mockMvc.perform(post("/api/users/auth/recover")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new RecoverAccountRequest(RECOVER_EMAIL, loginOtp, "9876543210"))))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("invalid or expired OTP"));
+        assertEquals("1111111111", userRepository.findByEmail(RECOVER_EMAIL).orElseThrow().getPhone());
+
+        // Recovery OTP must NOT work on /auth/verify-otp
+        mockMvc.perform(post("/api/users/auth/verify-otp")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new VerifyOtpRequest(RECOVER_EMAIL, recoveryOtp))))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("invalid or expired OTP"));
+
+        // Each OTP succeeds on its own flow
+        mockMvc.perform(post("/api/users/auth/verify-otp")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new VerifyOtpRequest(RECOVER_EMAIL, loginOtp))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.accessToken").isNotEmpty());
+
+        mockMvc.perform(post("/api/users/auth/recover")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new RecoverAccountRequest(RECOVER_EMAIL, recoveryOtp, "9876543210"))))
+                .andExpect(status().isOk());
+        assertEquals("9876543210", userRepository.findByEmail(RECOVER_EMAIL).orElseThrow().getPhone());
     }
 }

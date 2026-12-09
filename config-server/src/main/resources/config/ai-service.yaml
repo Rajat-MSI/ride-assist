@@ -4,6 +4,10 @@ spring:
   devtools:
     restart:
       enabled: false
+  http:
+    clients:
+      connect-timeout: 10s
+      read-timeout: 10m
   servlet:
     multipart:
       max-file-size: 100MB
@@ -12,15 +16,18 @@ spring:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
     producer:
       key-serializer: org.apache.kafka.common.serialization.StringSerializer
-      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JacksonJsonSerializer
     consumer:
       group-id: ai-service-group
       auto-offset-reset: earliest
       key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
-      value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.ErrorHandlingDeserializer
       properties:
+        spring.deserializer.value.delegate.class: org.springframework.kafka.support.serializer.JacksonJsonDeserializer
         spring.json.trusted.packages: "com.example.aiservice.*"
   ai:
+    retry:
+      max-attempts: 2
     ollama:
       base-url: ${OLLAMA_BASE_URL:http://localhost:11434}
       chat:
@@ -69,7 +76,17 @@ logging:
 
 app:
   docs-dir: ${DOCS_DIR:ai-service/src/main/resources/docs}
+  ollama:
+    num-ctx: ${OLLAMA_NUM_CTX:3072}
+    max-tokens: ${OLLAMA_MAX_TOKENS:4096}
+    query-rewrite-max-tokens: ${OLLAMA_QUERY_REWRITE_MAX_TOKENS:2048}
+    top-p: ${OLLAMA_TOP_P:0.95}
+    top-k: ${OLLAMA_TOP_K:20}
+    repeat-penalty: ${OLLAMA_REPEAT_PENALTY:1.05}
+    llm-query-rewrite-mode: ${OLLAMA_LLM_QUERY_REWRITE_MODE:smart}
   services:
-    user-services:
-      url: lb://user-service
-
+    user-service:
+      url: http://user-service
+  security:
+    internal-gateway-secret: ${INTERNAL_GATEWAY_SECRET:RideAssistInternalGatewaySecret2026!}
+    enforce-internal-gateway: ${ENFORCE_INTERNAL_GATEWAY:true}

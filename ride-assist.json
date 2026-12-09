@@ -2,7 +2,17 @@
   "info": {
     "name": "Ride Assist",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
-    "description": "Ride Assist API collection."
+    "description": "Ride Assist API collection covering Authentication (OTP, JWT Refresh, Account Recovery), Users & Bikes, Admin Document Ingestion, and Multi-Turn AI RAG Chat (Sync & SSE)."
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "",
+        "type": "string"
+      }
+    ]
   },
   "variable": [
     { "key": "gateway_url", "value": "http://localhost:8081", "type": "string" }
@@ -10,6 +20,9 @@
   "item": [
     {
       "name": "Authentication",
+      "auth": {
+        "type": "noauth"
+      },
       "item": [
         {
           "name": "1. Auth - Send Email OTP",
@@ -18,9 +31,13 @@
             "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"email\": \"rajat@example.com\"\n}"
+              "raw": "{\n  \"email\": \"\"\n}"
             },
-            "url": { "raw": "{{gateway_url}}/api/users/auth/send-otp", "host": ["{{gateway_url}}"], "path": ["api", "users", "auth", "send-otp"] }
+            "url": {
+              "raw": "{{gateway_url}}/api/users/auth/send-otp",
+              "host": ["{{gateway_url}}"],
+              "path": ["api", "users", "auth", "send-otp"]
+            }
           }
         },
         {
@@ -30,33 +47,61 @@
             "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"email\": \"rajat@example.com\",\n  \"otp\": \"123456\"\n}"
+              "raw": "{\n  \"email\": \"\",\n  \"otp\": \"\"\n}"
             },
-            "url": { "raw": "{{gateway_url}}/api/users/auth/verify-otp", "host": ["{{gateway_url}}"], "path": ["api", "users", "auth", "verify-otp"] }
+            "url": {
+              "raw": "{{gateway_url}}/api/users/auth/verify-otp",
+              "host": ["{{gateway_url}}"],
+              "path": ["api", "users", "auth", "verify-otp"]
+            }
           }
         },
         {
-          "name": "3. Auth - Send Recovery OTP (Email)",
+          "name": "3. Auth - Refresh Access Token",
           "request": {
             "method": "POST",
             "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"email\": \"rajat@example.com\"\n}"
+              "raw": "{\n  \"refreshToken\": \"\"\n}"
             },
-            "url": { "raw": "{{gateway_url}}/api/users/auth/recover/send-otp", "host": ["{{gateway_url}}"], "path": ["api", "users", "auth", "recover", "send-otp"] }
+            "url": {
+              "raw": "{{gateway_url}}/api/users/auth/refresh",
+              "host": ["{{gateway_url}}"],
+              "path": ["api", "users", "auth", "refresh"]
+            }
           }
         },
         {
-          "name": "4. Auth - Recover Account (Update Phone)",
+          "name": "4. Auth - Send Recovery OTP (Email)",
           "request": {
             "method": "POST",
             "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"email\": \"rajat@example.com\",\n  \"otp\": \"123456\",\n  \"newPhone\": \"9123456789\"\n}"
+              "raw": "{\n  \"email\": \"\"\n}"
             },
-            "url": { "raw": "{{gateway_url}}/api/users/auth/recover", "host": ["{{gateway_url}}"], "path": ["api", "users", "auth", "recover"] }
+            "url": {
+              "raw": "{{gateway_url}}/api/users/auth/recover/send-otp",
+              "host": ["{{gateway_url}}"],
+              "path": ["api", "users", "auth", "recover", "send-otp"]
+            }
+          }
+        },
+        {
+          "name": "5. Auth - Recover Account (Update Phone)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"\",\n  \"otp\": \"\",\n  \"newPhone\": \"\"\n}"
+            },
+            "url": {
+              "raw": "{{gateway_url}}/api/users/auth/recover",
+              "host": ["{{gateway_url}}"],
+              "path": ["api", "users", "auth", "recover"]
+            }
           }
         }
       ]
@@ -65,17 +110,47 @@
       "name": "Users",
       "item": [
         {
-          "name": "5. Fetch All Users",
+          "name": "6. Fetch All Users (Admin)",
           "request": {
             "method": "GET",
-            "url": { "raw": "{{gateway_url}}/api/users", "host": ["{{gateway_url}}"], "path": ["api", "users"] }
+            "description": "Requires ROLE_ADMIN JWT.",
+            "url": {
+              "raw": "{{gateway_url}}/api/users",
+              "host": ["{{gateway_url}}"],
+              "path": ["api", "users"]
+            }
           }
         },
         {
-          "name": "6. Get User by Email",
+          "name": "7. Get User by Email (Admin)",
           "request": {
             "method": "GET",
-            "url": { "raw": "{{gateway_url}}/api/users/rajat@example.com", "host": ["{{gateway_url}}"], "path": ["api", "users", "rajat@example.com"] }
+            "description": "Requires ROLE_ADMIN JWT.",
+            "url": {
+              "raw": "{{gateway_url}}/api/users/:email",
+              "host": ["{{gateway_url}}"],
+              "path": ["api", "users", ":email"],
+              "variable": [
+                { "key": "email", "value": "" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "8. Update Own Profile",
+          "request": {
+            "method": "PUT",
+            "description": "Updates authenticated rider firstname/lastname. Email is enforced from the JWT subject.",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"firstname\": \"\",\n  \"lastname\": \"\"\n}"
+            },
+            "url": {
+              "raw": "{{gateway_url}}/api/users/profile",
+              "host": ["{{gateway_url}}"],
+              "path": ["api", "users", "profile"]
+            }
           }
         }
       ]
@@ -84,61 +159,76 @@
       "name": "Bikes",
       "item": [
         {
-          "name": "7. Save Bike",
+          "name": "9. Save Bike",
           "request": {
             "method": "POST",
+            "description": "Saves a motorcycle under the authenticated rider's JWT email.",
             "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"brand\": \"Royal Enfield\",\n  \"model\": \"Hunter 350 Dual Channel\",\n  \"user\": \"rajat@example.com\"\n}"
+              "raw": "{\n  \"brand\": \"\",\n  \"model\": \"\"\n}"
             },
-            "url": { "raw": "{{gateway_url}}/api/users/bikes", "host": ["{{gateway_url}}"], "path": ["api", "users", "bikes"] }
-          }
-        },
-        {
-          "name": "8. Fetch Bikes by Email",
-          "request": {
-            "method": "GET",
-            "url": { "raw": "{{gateway_url}}/api/users/bikes/rajat@example.com", "host": ["{{gateway_url}}"], "path": ["api", "users", "bikes", "rajat@example.com"] }
-          }
-        },
-        {
-          "name": "9. Get User Bike",
-          "request": {
-            "method": "GET",
             "url": {
-              "raw": "{{gateway_url}}/api/users/bikes?brand=Royal Enfield&model=Hunter 350 Dual Channel&email=rajat@example.com",
+              "raw": "{{gateway_url}}/api/users/bikes",
               "host": ["{{gateway_url}}"],
-              "path": ["api", "users", "bikes"],
+              "path": ["api", "users", "bikes"]
+            }
+          }
+        },
+        {
+          "name": "10. Fetch My Bikes",
+          "request": {
+            "method": "GET",
+            "description": "Returns all bikes belonging to the authenticated rider.",
+            "url": {
+              "raw": "{{gateway_url}}/api/users/bikes",
+              "host": ["{{gateway_url}}"],
+              "path": ["api", "users", "bikes"]
+            }
+          }
+        },
+        {
+          "name": "11. Search My Bike",
+          "request": {
+            "method": "GET",
+            "description": "Case-insensitive bike lookup scoped to the authenticated rider.",
+            "url": {
+              "raw": "{{gateway_url}}/api/users/bikes/search?brand=&model=",
+              "host": ["{{gateway_url}}"],
+              "path": ["api", "users", "bikes", "search"],
               "query": [
-                { "key": "brand", "value": "Royal Enfield" },
-                { "key": "model", "value": "Hunter 350 Dual Channel" },
-                { "key": "email", "value": "rajat@example.com" }
+                { "key": "brand", "value": "" },
+                { "key": "model", "value": "" }
               ]
             }
           }
         },
         {
-          "name": "10. Delete Bike",
+          "name": "12. Delete Bike",
           "request": {
             "method": "DELETE",
             "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"brand\": \"Royal Enfield\",\n  \"model\": \"Hunter 350 Dual Channel\",\n  \"user\": \"rajat@example.com\"\n}"
+              "raw": "{\n  \"brand\": \"\",\n  \"model\": \"\"\n}"
             },
-            "url": { "raw": "{{gateway_url}}/api/users/bikes", "host": ["{{gateway_url}}"], "path": ["api", "users", "bikes"] }
+            "url": {
+              "raw": "{{gateway_url}}/api/users/bikes",
+              "host": ["{{gateway_url}}"],
+              "path": ["api", "users", "bikes"]
+            }
           }
         }
       ]
     },
     {
-      "name": "Document Ingestion",
+      "name": "Document Ingestion (Admin)",
       "item": [
         {
-          "name": "11. Ingest Document",
+          "name": "13. Ingest Document (Async 202)",
           "request": {
             "method": "POST",
+            "description": "Requires ROLE_ADMIN JWT.",
             "header": [],
             "body": {
               "mode": "formdata",
@@ -146,7 +236,7 @@
                 {
                   "key": "file",
                   "type": "file",
-                  "src": "royal-enfield_hunter-350-dual-channel.pdf"
+                  "src": ""
                 }
               ]
             },
@@ -158,9 +248,10 @@
           }
         },
         {
-          "name": "12. Ingest Multiple Documents (Batch)",
+          "name": "14. Ingest Multiple Documents (Batch 202)",
           "request": {
             "method": "POST",
+            "description": "Requires ROLE_ADMIN JWT.",
             "header": [],
             "body": {
               "mode": "formdata",
@@ -168,12 +259,7 @@
                 {
                   "key": "files",
                   "type": "file",
-                  "src": "royal-enfield_hunter-350-dual-channel.pdf"
-                },
-                {
-                  "key": "files",
-                  "type": "file",
-                  "src": "royal-enfield_classic-350-dual-channel.pdf"
+                  "src": ""
                 }
               ]
             },
@@ -185,9 +271,10 @@
           }
         },
         {
-          "name": "13. Fetch All Documents",
+          "name": "15. Fetch All Documents",
           "request": {
             "method": "GET",
+            "description": "Requires ROLE_ADMIN JWT.",
             "header": [],
             "url": {
               "raw": "{{gateway_url}}/api/ai/doc",
@@ -197,26 +284,106 @@
           }
         },
         {
-          "name": "14. Get Document Status",
+          "name": "16. Get Document Status by ID",
           "request": {
             "method": "GET",
+            "description": "Requires ROLE_ADMIN JWT.",
             "header": [],
             "url": {
-              "raw": "{{gateway_url}}/api/ai/doc/status/sample_doc_id",
+              "raw": "{{gateway_url}}/api/ai/doc/status/:docId",
               "host": ["{{gateway_url}}"],
-              "path": ["api", "ai", "doc", "status", "sample_doc_id"]
+              "path": ["api", "ai", "doc", "status", ":docId"],
+              "variable": [
+                { "key": "docId", "value": "" }
+              ]
             }
           }
         },
         {
-          "name": "15. Fetch Documents by Status",
+          "name": "17. Fetch Documents by Status",
           "request": {
             "method": "GET",
+            "description": "Requires ROLE_ADMIN JWT. Status values: PENDING, PROCESSING, PROCESSED, FAILED (case-insensitive).",
             "header": [],
             "url": {
-              "raw": "{{gateway_url}}/api/ai/doc/PROCESSED",
+              "raw": "{{gateway_url}}/api/ai/doc/:status",
               "host": ["{{gateway_url}}"],
-              "path": ["api", "ai", "doc", "PROCESSED"]
+              "path": ["api", "ai", "doc", ":status"],
+              "variable": [
+                { "key": "status", "value": "" }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "AI Chat",
+      "item": [
+        {
+          "name": "18. Chat - Sync RAG",
+          "request": {
+            "method": "POST",
+            "description": "Synchronous RAG endpoint returning JSON (response + citations + conversationId). Leave conversationId as null to start a new thread, or pass an existing conversationId to continue.",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"conversationId\": null,\n  \"brand\": \"\",\n  \"model\": \"\",\n  \"message\": \"\"\n}"
+            },
+            "url": {
+              "raw": "{{gateway_url}}/api/ai/chat",
+              "host": ["{{gateway_url}}"],
+              "path": ["api", "ai", "chat"]
+            }
+          }
+        },
+        {
+          "name": "19. Chat - Streaming SSE",
+          "request": {
+            "method": "POST",
+            "description": "Reactive Server-Sent Events (SSE) endpoint emitting metadata, token, and done events with X-Conversation-Id response header. Leave conversationId as null for a new thread, or pass an existing conversationId to continue.",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "text/event-stream" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"conversationId\": null,\n  \"brand\": \"\",\n  \"model\": \"\",\n  \"message\": \"\"\n}"
+            },
+            "url": {
+              "raw": "{{gateway_url}}/api/ai/chat/stream",
+              "host": ["{{gateway_url}}"],
+              "path": ["api", "ai", "chat", "stream"]
+            }
+          }
+        },
+        {
+          "name": "20. Get Chat History",
+          "request": {
+            "method": "GET",
+            "description": "Fetches ordered multi-turn chat history scoped to the authenticated rider.",
+            "url": {
+              "raw": "{{gateway_url}}/api/ai/chat/history/:conversationId",
+              "host": ["{{gateway_url}}"],
+              "path": ["api", "ai", "chat", "history", ":conversationId"],
+              "variable": [
+                { "key": "conversationId", "value": "" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "21. Clear Chat History",
+          "request": {
+            "method": "DELETE",
+            "description": "Clears multi-turn chat memory for the given conversationId (returns 204 No Content).",
+            "url": {
+              "raw": "{{gateway_url}}/api/ai/chat/history/:conversationId",
+              "host": ["{{gateway_url}}"],
+              "path": ["api", "ai", "chat", "history", ":conversationId"],
+              "variable": [
+                { "key": "conversationId", "value": "" }
+              ]
             }
           }
         }

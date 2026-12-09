@@ -2,26 +2,35 @@ server:
   port: 8084
 
 spring:
+  application:
+    name: notification-service
   mongodb:
     uri: mongodb://localhost:27018
     database: notifications_db
+  data:
+    mongodb:
+      auto-index-creation: true
   kafka:
     bootstrap-servers: localhost:9092
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JacksonJsonSerializer
     consumer:
       group-id: notification-service-group
       auto-offset-reset: earliest
       key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
       value-deserializer: org.springframework.kafka.support.serializer.ErrorHandlingDeserializer
       properties:
-        spring.deserializer.value.delegate.class: org.springframework.kafka.support.serializer.JsonDeserializer
-        spring.json.use.type.headers: false
+        spring.deserializer.value.delegate.class: org.springframework.kafka.support.serializer.JacksonJsonDeserializer
+        spring.json.use.type.headers: true
+        spring.json.type.mapping: sendOtpEvent:com.example.notificationservice.event.SendOtpEvent
         spring.json.value.default.type: com.example.notificationservice.event.SendOtpEvent
-        spring.json.trusted.packages: "*"
+        spring.json.trusted.packages: "com.example.notificationservice.event,com.example.userservice.event"
   mail:
     host: smtp.gmail.com
     port: 587
-    username: ${GMAIL}
-    password: ${PASSWORD}
+    username: ${GMAIL:}
+    password: ${PASSWORD:}
     properties:
       mail:
         smtp:
@@ -43,4 +52,4 @@ eureka:
 
 app:
   security:
-    payload-encryption-key: ${PAYLOAD_ENCRYPTION_KEY}
+    payload-encryption-key: ${PAYLOAD_ENCRYPTION_KEY:}

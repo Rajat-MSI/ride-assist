@@ -9,7 +9,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 
+import java.util.Arrays;
 import java.util.List;
 
 @RestController
@@ -27,7 +29,7 @@ public class UserController
     // Auth APIs
     // ==========================================
 
-    // Step 1: Send OTP to phone/email (unified trigger for both new user registration and existing user login)
+    // Step 1: Send OTP to email (unified trigger for both new user registration and existing user login)
     @PostMapping("/auth/send-otp")
     public ResponseEntity<?> sendPhoneOtp(@RequestBody EmailOtpRequest otpRequest)
     {
@@ -43,6 +45,13 @@ public class UserController
         return ResponseEntity.ok(userAuthService.verifyOtp(otpRequest));
     }
 
+    // Exchange a valid REFRESH token for a new access & refresh token pair
+    @PostMapping("/auth/refresh")
+    public ResponseEntity<AuthResponse> refreshToken(@RequestBody RefreshTokenRequest refreshRequest)
+    {
+        return ResponseEntity.ok(userAuthService.refreshToken(refreshRequest));
+    }
+
     // Account Recovery Step 1: Send OTP to registered recovery email
     @PostMapping("/auth/recover/send-otp")
     public ResponseEntity<?> sendRecoveryOtp(@RequestBody EmailOtpRequest otpRequest)
@@ -55,7 +64,7 @@ public class UserController
     public ResponseEntity<?> recoverAccount(@RequestBody RecoverAccountRequest accountRequest)
     {
         userAuthService.recoverAccount(accountRequest);
-        return ResponseEntity.ok(new MessageResponse("account recovered, please login with your new number",true));
+        return ResponseEntity.ok(new MessageResponse("account recovered, please login with your new number", true));
     }
 
     // ==========================================
@@ -63,15 +72,44 @@ public class UserController
     // Note: User registration is handled via /auth/verify-otp
     // ==========================================
     @GetMapping
-    public ResponseEntity<List<UserResponse>> fetchUser()
+    public ResponseEntity<List<UserResponse>> fetchUser(
+            @RequestHeader(value = "X-User-Role", required = false) String userRole)
     {
+        requireAdminRole(userRole);
         return ResponseEntity.ok(userService.fetchUser());
     }
 
     @GetMapping("/{email}")
-    public ResponseEntity<UserResponse> getUser(@PathVariable String email)
+    public ResponseEntity<UserResponse> getUser(
+            @RequestHeader(value = "X-User-Role", required = false) String userRole,
+            @PathVariable String email)
     {
+        requireAdminRole(userRole);
         return ResponseEntity.ok(userService.getUser(email));
+    }
+
+    @PutMapping("/profile")
+    public ResponseEntity<UserResponse> updateProfile(
+            @RequestHeader("X-User-Email") String loggedInEmail,
+            @RequestBody UserRequest userRequest)
+    {
+        if (userRequest == null)
+        {
+            userRequest = new UserRequest();
+        }
+        userRequest.setEmail(loggedInEmail);
+        return ResponseEntity.ok(userService.updateUser(userRequest));
+    }
+
+    private void requireAdminRole(String userRole)
+    {
+        boolean isAdmin = userRole != null && Arrays.stream(userRole.split(","))
+                .map(String::trim)
+                .anyMatch("ROLE_ADMIN"::equalsIgnoreCase);
+        if (!isAdmin)
+        {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Admin role required");
+        }
     }
 
     // ==========================================
@@ -87,7 +125,7 @@ public class UserController
     public ResponseEntity<Bike> saveBike(@RequestHeader("X-User-Email") String loggedInEmail,
                                          @RequestBody BikeRequest bikeRequest)
     {
-        return ResponseEntity.ok(bikeService.saveBike(loggedInEmail,bikeRequest));
+        return ResponseEntity.ok(bikeService.saveBike(loggedInEmail, bikeRequest));
     }
 
     @GetMapping("/bikes/search")

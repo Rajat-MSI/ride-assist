@@ -16,3 +16,9 @@ public class UserChatRequest
     private String model;
     private String message;
 }
+
+
+
+
+
+ 

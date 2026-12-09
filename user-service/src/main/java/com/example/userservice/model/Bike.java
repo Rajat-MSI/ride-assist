@@ -9,6 +9,7 @@ import org.springframework.data.mongodb.core.index.CompoundIndex;
 import org.springframework.data.mongodb.core.mapping.Document;
 
 @Document(collection = "bike")
+@CompoundIndex(name = "user_brand_model_idx", def = "{'user': 1, 'brand': 1, 'model': 1}", unique = true)
 @Data
 @Builder
 @AllArgsConstructor

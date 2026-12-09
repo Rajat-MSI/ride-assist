@@ -9,6 +9,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.codec.ServerSentEvent;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -36,22 +37,32 @@ public class ChatController {
     @PostMapping
     public ResponseEntity<UserChatResponse> chat(
             @RequestHeader(value = "X-User-Email", required = false) String userEmail,
-            @RequestBody UserChatRequest request) {
-        log.info("Received chat request from user [{}] for conversation [{}]", userEmail, request.getConversationId());
-        UserChatResponse response = chatService.chat(userEmail, request);
+            @RequestHeader(value = "X-User-Id", required = false) String userId,
+            @RequestHeader(value = "X-User-Phone", required = false) String userPhone,
+            @RequestBody(required = false) UserChatRequest request) {
+        log.info("Received chat request from user [email={}, id={}] for conversation [{}]",
+                userEmail, userId, request != null ? request.getConversationId() : null);
+        UserChatResponse response = chatService.chat(userEmail, userId, userPhone, request);
         return new ResponseEntity<>(response, HttpStatus.OK);
     }
 
     /**
      * Reactive streaming chat endpoint.
-     * Emits token chunks using text/event-stream for real-time typewriter UI.
+     * Emits typed SSE events (metadata, token, done, error) and exposes X-Conversation-Id header.
      */
     @PostMapping(value = "/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
-    public Flux<String> streamChat(
+    public ResponseEntity<Flux<ServerSentEvent<Object>>> streamChat(
             @RequestHeader(value = "X-User-Email", required = false) String userEmail,
-            @RequestBody UserChatRequest request) {
-        log.info("Received streaming chat request from user [{}] for conversation [{}]", userEmail, request.getConversationId());
-        return chatService.streamChat(userEmail, request);
+            @RequestHeader(value = "X-User-Id", required = false) String userId,
+            @RequestHeader(value = "X-User-Phone", required = false) String userPhone,
+            @RequestBody(required = false) UserChatRequest request) {
+        String conversationId = chatService.resolveConversationId(request);
+        log.info("Received streaming chat request from user [email={}, id={}] for conversation [{}]",
+                userEmail, userId, conversationId);
+        Flux<ServerSentEvent<Object>> stream = chatService.streamChat(userEmail, userId, userPhone, request, conversationId);
+        return ResponseEntity.ok()
+                .header("X-Conversation-Id", conversationId)
+                .body(stream);
     }
 
     /**
@@ -60,8 +71,10 @@ public class ChatController {
     @GetMapping("/history/{conversationId}")
     public ResponseEntity<List<ChatMessageDto>> getChatHistory(
             @RequestHeader(value = "X-User-Email", required = false) String userEmail,
+            @RequestHeader(value = "X-User-Id", required = false) String userId,
+            @RequestHeader(value = "X-User-Phone", required = false) String userPhone,
             @PathVariable String conversationId) {
-        List<ChatMessageDto> history = chatService.getChatHistory(userEmail, conversationId);
+        List<ChatMessageDto> history = chatService.getChatHistory(userEmail, userId, userPhone, conversationId);
         return new ResponseEntity<>(history, HttpStatus.OK);
     }
 
@@ -71,9 +84,12 @@ public class ChatController {
     @DeleteMapping("/history/{conversationId}")
     public ResponseEntity<Void> clearChatHistory(
             @RequestHeader(value = "X-User-Email", required = false) String userEmail,
+            @RequestHeader(value = "X-User-Id", required = false) String userId,
+            @RequestHeader(value = "X-User-Phone", required = false) String userPhone,
             @PathVariable String conversationId) {
-        log.info("Clearing chat history for user [{}] and conversation [{}]", userEmail, conversationId);
-        chatService.clearChatHistory(userEmail, conversationId);
+        log.info("Clearing chat history for user [email={}, id={}] and conversation [{}]",
+                userEmail, userId, conversationId);
+        chatService.clearChatHistory(userEmail, userId, userPhone, conversationId);
         return ResponseEntity.noContent().build();
     }
 }

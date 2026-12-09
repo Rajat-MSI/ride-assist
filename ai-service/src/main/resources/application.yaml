@@ -3,4 +3,49 @@ spring:
     name: ai-service
   config:
     import:
-      - optional:configserver:http://localhost:8888
+      - optional:configserver:${CONFIG_SERVER_URL:http://localhost:8888}
+  http:
+    clients:
+      connect-timeout: 10s
+      read-timeout: 10m
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+  ai:
+    retry:
+      max-attempts: 2
+    ollama:
+      base-url: ${OLLAMA_BASE_URL:http://localhost:11434}
+      chat:
+        model: ${OLLAMA_CHAT_MODEL:llama3.2:3b}
+        temperature: 0.3
+      embedding:
+        model: ${OLLAMA_EMBEDDING_MODEL:nomic-embed-text}
+  mongodb:
+    uri: ${MONGODB_URI:mongodb://localhost:27018/rider_db}
+
+server:
+  port: ${SERVER_PORT:8083}
+
+eureka:
+  instance:
+    prefer-ip-address: true
+  client:
+    serviceUrl:
+      defaultZone: ${EUREKA_URI:http://localhost:8761/eureka/}
+
+app:
+  docs-dir: ${DOCS_DIR:ai-service/src/main/resources/docs}
+  ollama:
+    num-ctx: ${OLLAMA_NUM_CTX:3072}
+    max-tokens: ${OLLAMA_MAX_TOKENS:4096}
+    query-rewrite-max-tokens: ${OLLAMA_QUERY_REWRITE_MAX_TOKENS:2048}
+    top-p: ${OLLAMA_TOP_P:0.95}
+    top-k: ${OLLAMA_TOP_K:20}
+    repeat-penalty: ${OLLAMA_REPEAT_PENALTY:1.05}
+    llm-query-rewrite-mode: ${OLLAMA_LLM_QUERY_REWRITE_MODE:smart}
+  services:
+    user-service:
+      url: ${USER_SERVICE_URL:http://user-service}
+  security:
+    internal-gateway-secret: ${INTERNAL_GATEWAY_SECRET:RideAssistInternalGatewaySecret2026!}
+    enforce-internal-gateway: ${ENFORCE_INTERNAL_GATEWAY:true}

@@ -3,4 +3,51 @@ spring:
     name: notification-service
   config:
     import:
-      - optional:configserver:http://localhost:8888
+      - optional:configserver:${CONFIG_SERVER_URL:http://localhost:8888}
+  mongodb:
+    uri: ${MONGODB_URI:mongodb://localhost:27018}
+    database: ${MONGODB_DATABASE:notifications_db}
+  data:
+    mongodb:
+      auto-index-creation: true
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JacksonJsonSerializer
+    consumer:
+      group-id: notification-service-group
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.ErrorHandlingDeserializer
+      properties:
+        spring.deserializer.value.delegate.class: org.springframework.kafka.support.serializer.JacksonJsonDeserializer
+        spring.json.use.type.headers: true
+        spring.json.type.mapping: sendOtpEvent:com.example.notificationservice.event.SendOtpEvent
+        spring.json.value.default.type: com.example.notificationservice.event.SendOtpEvent
+        spring.json.trusted.packages: "com.example.notificationservice.event,com.example.userservice.event"
+  mail:
+    host: smtp.gmail.com
+    port: 587
+    username: ${GMAIL:}
+    password: ${PASSWORD:}
+    properties:
+      mail:
+        smtp:
+          auth: true
+          starttls:
+            enable: true
+
+server:
+  port: ${SERVER_PORT:8084}
+
+eureka:
+  instance:
+    prefer-ip-address: true
+  client:
+    serviceUrl:
+      defaultZone: ${EUREKA_URI:http://localhost:8761/eureka/}
+
+app:
+  security:
+    payload-encryption-key: ${PAYLOAD_ENCRYPTION_KEY:}

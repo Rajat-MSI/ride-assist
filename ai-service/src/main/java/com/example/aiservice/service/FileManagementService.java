@@ -14,6 +14,8 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
 import java.util.Arrays;
+import java.util.Locale;
+import java.util.UUID;
 
 @Slf4j
 @Service
@@ -34,16 +36,18 @@ public class FileManagementService
     public void init()
     {
         Path path = Paths.get(configuredPath);
-        if(!Files.exists(path))
+        if (!path.isAbsolute() && !Files.exists(path))
         {
-            Path aiServicePath = Paths.get("ai-service");
-            if(Files.exists(aiServicePath.resolve(configuredPath)))
-            {
-                path = aiServicePath.resolve(configuredPath);
-            }
-            else if(configuredPath.startsWith("ai-service/") && Files.exists(Paths.get(configuredPath.substring("ai-service/".length()))))
+            Path cwd = Paths.get("").toAbsolutePath().normalize();
+            String dirName = cwd.getFileName() != null ? cwd.getFileName().toString() : "";
+            boolean inModuleDir = "ai-service".equals(dirName);
+            if (inModuleDir && (configuredPath.startsWith("ai-service/") || configuredPath.startsWith("ai-service\\")))
             {
                 path = Paths.get(configuredPath.substring("ai-service/".length()));
+            }
+            else if (!inModuleDir && Files.exists(Paths.get("ai-service")))
+            {
+                path = Paths.get("ai-service").resolve(path);
             }
         }
         this.docsDir = path.toAbsolutePath().normalize();
@@ -62,7 +66,7 @@ public class FileManagementService
             return false;
         }
 
-        String filename = file.getOriginalFilename().toLowerCase();
+        String filename = file.getOriginalFilename().toLowerCase(Locale.ROOT);
 
         try(InputStream is = file.getInputStream())
         {
@@ -97,27 +101,55 @@ public class FileManagementService
     // method to save the document to doc directory for processing
     public Path saveToDocs(MultipartFile file) throws IOException
     {
-        String filename = file.getOriginalFilename().toLowerCase();
-        Path target = docsDir.resolve(filename);
-        Files.copy(file.getInputStream(),target, StandardCopyOption.REPLACE_EXISTING);
-        log.warn("file saved to docs directory [{}]",filename);
+        String rawName = file.getOriginalFilename();
+        if (rawName == null || rawName.isBlank())
+        {
+            throw new BusinessContextException("filename cannot be null or blank");
+        }
+        Path fileNamePath = Paths.get(rawName.replace('\\', '/')).getFileName();
+        if (fileNamePath == null)
+        {
+            throw new BusinessContextException("invalid filename");
+        }
+        String cleanName = fileNamePath.toString().toLowerCase(Locale.ROOT);
+        if (cleanName.isBlank() || cleanName.equals(".") || cleanName.equals(".."))
+        {
+            throw new BusinessContextException("invalid filename");
+        }
+        String uniqueFilename = UUID.randomUUID() + "_" + cleanName;
+        Path target = docsDir.resolve(uniqueFilename).normalize();
+        if (!target.startsWith(docsDir))
+        {
+            throw new BusinessContextException("invalid file path");
+        }
+        try (InputStream is = file.getInputStream())
+        {
+            Files.copy(is, target, StandardCopyOption.REPLACE_EXISTING);
+        }
+        log.info("file saved to docs directory [{}]", target.getFileName());
         return target;
     }
 
     // method to move the processed file to processed directory
     public Path archiveToProcessed(Path sourcePath)
     {
+        if (sourcePath == null || !Files.exists(sourcePath))
+        {
+            log.warn("source file missing for processed archive: [{}]", sourcePath);
+            return sourcePath;
+        }
         Path targetPath = processedDir.resolve(sourcePath.getFileName());
         try
         {
-            Files.move(sourcePath,targetPath,StandardCopyOption.REPLACE_EXISTING);
+            Files.move(sourcePath, targetPath, StandardCopyOption.REPLACE_EXISTING);
+            log.info("file moved to processed directory [{}]", targetPath.getFileName());
+            return targetPath;
         }
         catch (Exception e)
         {
             log.error("failed to archive file [{}]: {}", sourcePath.getFileName(), e.getMessage());
+            return sourcePath;
         }
-        log.warn("file moved to processed directory [{}]",sourcePath.getFileName());
-        return targetPath;
     }
 
     // method to move the file to failed directory that got failed during processing
@@ -129,13 +161,13 @@ public class FileManagementService
             try
             {
                 Files.move(sourcePath, targetPath, StandardCopyOption.REPLACE_EXISTING);
-
+                log.warn("file moved to failed directory [{}]", targetPath.getFileName());
+                return targetPath;
             }
             catch (IOException e)
             {
                 log.error("failed to move file [{}] to failed directory: {}", sourcePath.getFileName(), e.getMessage());
             }
-            log.warn("file moved to failed directory [{}]", sourcePath.getFileName());
         }
         return sourcePath;
     }
@@ -173,13 +205,17 @@ public class FileManagementService
         return true;
     }
 
-//    this method validate that document is a text file
+//    this method validate that document is a text file (unsigned byte check for UTF-8 compatibility)
     private boolean isTextContent(byte[] header, int bytesRead)
     {
-        for(int i=0;i<bytesRead;i++)
+        if (bytesRead <= 0)
         {
-            byte b = header[i];
-            if(b < 0x09 || (b > 0x0D && b < 0x20 && b != 0x1B))
+            return false;
+        }
+        for (int i = 0; i < bytesRead; i++)
+        {
+            int b = header[i] & 0xFF;
+            if (b < 0x09 || (b > 0x0D && b < 0x20 && b != 0x1B) || b == 0x7F)
             {
                 return false;
             }

@@ -12,4 +12,6 @@ public interface OtpLogRepository extends MongoRepository<OtpLog, String>
     List<OtpLog> findByRecipient(String recipient);
 
     List<OtpLog> findByEventId(String eventId);
+
+    boolean existsByEventIdAndChannelAndStatus(String eventId, String channel, String status);
 }

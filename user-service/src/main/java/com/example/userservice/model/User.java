@@ -1,10 +1,12 @@
 package com.example.userservice.model;
 
+import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
+import lombok.NoArgsConstructor;
 import org.springframework.data.annotation.CreatedDate;
 import org.springframework.data.annotation.Id;
-import org.springframework.data.annotation.LastModifiedBy;
+import org.springframework.data.annotation.LastModifiedDate;
 import org.springframework.data.mongodb.core.index.Indexed;
 import org.springframework.data.mongodb.core.mapping.Document;
 
@@ -14,6 +16,8 @@ import java.util.Set;
 @Data
 @Document(collection = "users")
 @Builder
+@AllArgsConstructor
+@NoArgsConstructor
 public class User
 {
     @Id
@@ -27,6 +31,6 @@ public class User
     private Set<UserRole> role;
     @CreatedDate
     private LocalDateTime createdAt;
-    @LastModifiedBy
+    @LastModifiedDate
     private LocalDateTime updatedAt;
 }

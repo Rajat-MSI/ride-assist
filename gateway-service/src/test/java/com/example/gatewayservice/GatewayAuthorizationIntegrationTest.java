@@ -10,6 +10,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationContext;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 import javax.crypto.SecretKey;
@@ -45,7 +46,21 @@ public class GatewayAuthorizationIntegrationTest {
         Date expiry = new Date(now.getTime() + expirationMs);
 
         return Jwts.builder()
-                .claims(Map.of("email", email, "roles", roles))
+                .claims(Map.of("email", email, "roles", roles, "token_type", "ACCESS"))
+                .subject(subject)
+                .issuedAt(now)
+                .expiration(expiry)
+                .signWith(key)
+                .compact();
+    }
+
+    private String generateRefreshToken(String subject, long expirationMs) {
+        SecretKey key = Keys.hmacShaKeyFor(jwtSecret.getBytes(StandardCharsets.UTF_8));
+        Date now = new Date();
+        Date expiry = new Date(now.getTime() + expirationMs);
+
+        return Jwts.builder()
+                .claim("token_type", "REFRESH")
                 .subject(subject)
                 .issuedAt(now)
                 .expiration(expiry)
@@ -93,6 +108,20 @@ public class GatewayAuthorizationIntegrationTest {
                 .exchange()
                 .expectStatus().value(status -> {
                     assert status != 401 && status != 403 : "ROLE_USER must be authorized for bike APIs, but was " + status;
+                });
+    }
+
+    @Test
+    @DisplayName("TC_AUTH_034B: User with ROLE_USER is authorized for PUT /api/users/profile")
+    void testTC_AUTH_034B_RiderAuthorizedForProfileUpdate() {
+        String token = generateToken("user-123", "rider@gmail.com", List.of("USER"), 1800000);
+
+        webTestClient.put()
+                .uri("/api/users/profile")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                .exchange()
+                .expectStatus().value(status -> {
+                    assert status != 401 && status != 403 : "ROLE_USER must be authorized for profile update, but was " + status;
                 });
     }
 
@@ -171,5 +200,45 @@ public class GatewayAuthorizationIntegrationTest {
                 .header("X-User-Email", "spoofed.admin@gmail.com")
                 .exchange()
                 .expectStatus().isUnauthorized();
+    }
+
+    @Test
+    @DisplayName("TC_AUTH_041: Gateway rejects REFRESH tokens on protected endpoints")
+    void testTC_AUTH_041_RefreshTokenRejected() {
+        String refreshToken = generateRefreshToken("user-123", 604800000);
+
+        webTestClient.get()
+                .uri("/api/users/bikes")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + refreshToken)
+                .exchange()
+                .expectStatus().isUnauthorized();
+    }
+
+    @Test
+    @DisplayName("TC_AI_042: AI chat requires auth, allows ROLE_USER, and AI doc endpoints forbid ROLE_USER")
+    void testTC_AI_042_AiEndpointRbac() {
+        webTestClient.post()
+                .uri("/api/ai/chat")
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("{\"message\":\"hello\"}")
+                .exchange()
+                .expectStatus().isUnauthorized();
+
+        String riderToken = generateToken("user-123", "rider@gmail.com", List.of("USER"), 1800000);
+        webTestClient.post()
+                .uri("/api/ai/chat")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + riderToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("{\"message\":\"hello\"}")
+                .exchange()
+                .expectStatus().value(status -> {
+                    assert status != 401 && status != 403 : "ROLE_USER must be allowed on /api/ai/chat, but was " + status;
+                });
+
+        webTestClient.get()
+                .uri("/api/ai/doc")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + riderToken)
+                .exchange()
+                .expectStatus().isForbidden();
     }
 }
